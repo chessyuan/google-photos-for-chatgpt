@@ -1,6 +1,6 @@
 # Privacy Policy — Google Photos for ChatGPT
 
-Last updated: October 17, 2026
+Last updated: November 30, 2026
 
 Google Photos for ChatGPT is an independent, open-source browser extension. It is not affiliated with, endorsed by, or sponsored by Google or OpenAI.
 
@@ -12,7 +12,7 @@ The extension has no custom backend, analytics, advertising, or telemetry. It us
 
 Video download redirects may reach Google's `*.googlevideo.com` CDN. The extension requests host access to that domain family for selected video bytes; content-script injection remains limited to ChatGPT and the Google OAuth scope is unchanged.
 
-- Authorization is performed by Chrome's `chrome.identity` API and Google's OAuth service. Account changes use Google's official account chooser when the release Web OAuth client is configured.
+- Users can select Chrome-managed authorization for the current profile or use Google's account chooser for another library. Profile mode stores the selected account ID in trusted extension storage. Chrome caches the access token and supplies the current email for display.
 - The extension never asks the user to type a Google password into the extension.
 - The extension requests only `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` for Google Photos access.
 - This scope permits the extension to create, inspect, and delete Picker sessions and to list only the media items the user selected for a Picker session.
@@ -33,6 +33,8 @@ Video download redirects may reach Google's `*.googlevideo.com` CDN. The extensi
 
 `chrome.storage.local` stores the explicit disconnect preference and, in chooser mode, the short-lived access token, Google-issued expiry, selected-account identifier and selection timestamp. Tokens retain Google's original lifetime. Expired tokens cannot authorize requests; renewal uses a hidden Google flow only for the verified selected account. If Google requires consent or sign-in, the next user action requests authorization. No storage area contains a refresh token, Client Secret, photo bytes, Google password, or private key. Disconnect removes both copies of the authorization and the account identifier.
 
+Web chooser mode can use a one-shot alarm to renew while Chrome is running. The next retry time, failure category and attempt count are stored with the account record. Profile mode requests a token from Chrome on demand. Disconnecting removes the account record and cancels renewal. When a Picker job ends, the extension releases its media list and retains the selected count in its history.
+
 ## Data sharing
 
 The extension communicates with:
@@ -46,7 +48,7 @@ The project operator does not receive this data because the project has no backe
 
 ## Retention and deletion
 
-- Chrome-profile fallback tokens remain in Chrome Identity's cache. Chooser-mode tokens remain in trusted extension storage. Both are cleared locally with **Disconnect Google Photos**.
+- Chrome Identity caches profile tokens. The extension keeps chooser tokens in trusted storage. **Disconnect Google Photos** clears both locally.
 - Picker sessions are deleted after completion, cancellation, expiration, or failure when cleanup is available. Google also expires Picker sessions server-side.
 - Photo bytes are held only for the active in-memory transfer and are not retained by the extension after the operation or browser context ends.
 - Temporary `chrome.storage.session` data ends with the browser session.

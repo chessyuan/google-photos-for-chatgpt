@@ -20,8 +20,10 @@ const connectionStatus = required<HTMLElement>('#connection-status')
 const connectionDetail = required<HTMLParagraphElement>('#connection-detail')
 const connect = required<HTMLButtonElement>('#connect')
 const reconnect = required<HTMLButtonElement>('#reconnect')
+const useChromeAccount = required<HTMLButtonElement>('#use-chrome-account')
 const disconnect = required<HTMLButtonElement>('#disconnect')
 let browserAuthorizationSupported = true
+let canSwitchAccount = true
 
 function sendRequest(request: RuntimeRequest): Promise<RuntimeResponse> {
   return chrome.runtime.sendMessage(request) as Promise<RuntimeResponse>
@@ -56,12 +58,14 @@ function authDetail(state: GoogleAuthState): string {
 
 function renderAuthState(state: GoogleAuthState): void {
   browserAuthorizationSupported = state.reason !== 'unsupported'
+  canSwitchAccount = browserAuthorizationSupported || state.canChooseProvider === true
   connectionDot.className = 'connection-dot ' + state.status
   connect.hidden = state.authorized
-  reconnect.hidden = !state.authorized
-  disconnect.hidden = !state.authorized
+  reconnect.hidden = !state.authorized && !state.hasSavedConnection
+  disconnect.hidden = reconnect.hidden
+  useChromeAccount.hidden = !state.canChooseProvider || (state.accountSelection === 'chrome-profile' && state.authorized)
   reconnect.textContent = message(
-    state.accountSelection === 'google-chooser'
+    state.canChooseProvider || state.accountSelection === 'google-chooser'
       ? 'chooseAnotherAccount'
       : 'reconnectChromeAccount',
   )
@@ -87,15 +91,16 @@ function renderAuthState(state: GoogleAuthState): void {
 
 function setBusy(busy: boolean): void {
   connect.disabled = busy || !browserAuthorizationSupported
-  reconnect.disabled = busy || !browserAuthorizationSupported
+  reconnect.disabled = busy || !canSwitchAccount
+  useChromeAccount.disabled = busy
   disconnect.disabled = busy
 }
 
-async function runConnection(force: boolean): Promise<void> {
+async function runConnection(force: boolean, provider?: 'chrome-profile'): Promise<void> {
   setBusy(true)
   setStatus(message('checkingConnection'))
   try {
-    const response = await sendRequest({ type: 'CONNECT_AUTH', force })
+    const response = await sendRequest({ type: 'CONNECT_AUTH', force, provider })
     if (!response.ok || !response.authState) {
       throw new Error(response.ok ? message('authorizationFailed') : response.error)
     }
@@ -117,6 +122,7 @@ async function runConnection(force: boolean): Promise<void> {
 
 connect.addEventListener('click', () => void runConnection(false))
 reconnect.addEventListener('click', () => void runConnection(true))
+useChromeAccount.addEventListener('click', () => void runConnection(true, 'chrome-profile'))
 disconnect.addEventListener('click', () => {
   void (async () => {
     setBusy(true)

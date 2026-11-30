@@ -13,15 +13,15 @@ ChatGPT → Google Photos 官方选择器 → 选择照片 → 完成
 
 [English](README.md) · [OAuth、隐私与技术原理](docs/OAUTH_PRIVACY_AND_ARCHITECTURE.zh-CN.md) · [隐私政策](PRIVACY.zh-CN.md) · [安全政策](SECURITY.zh-CN.md)
 
-## v1.2.0 正式版
+## v1.3.0 正式版
 
-可以从 Google 相册选择照片和已处理完成的视频，交给 ChatGPT 的附件输入框。关闭选图窗口后可立即再选一批。输入框加宽时，相册图标会跟随实际的「＋」按钮。完整变更、下载和升级步骤见 [v1.2.0 发布说明](https://github.com/chessyuan/google-photos-for-chatgpt/releases/tag/v1.2.0)。
+如果相册就在当前 Chrome 账号下，现在可以让 Chrome 自动续期。相册在其他 Google 账号下时，扩展会记住已选账号，优先尝试静默重连。点击选图时也能复用已经发出的匹配请求，更快打开相册。[下载 Chrome 扩展安装包](https://github.com/chessyuan/google-photos-for-chatgpt/releases/download/v1.3.0/google-photos-for-chatgpt-v1.3.0.zip) · [发布说明与升级步骤](https://github.com/chessyuan/google-photos-for-chatgpt/releases/tag/v1.3.0)
 
 Google OAuth 公开验证仍待确认，部分账号可能需要加入测试用户。参见 [OAuth 验证清单](docs/GOOGLE_OAUTH_VERIFICATION.zh-CN.md)。
 
 ### 试用前的重要提示
 
-Google 目前可能显示**“Google 尚未验证此应用”**、提示应用处于测试状态，或者拒绝尚未加入 Test Users 的账号。这是维护者尚未完成 Google OAuth 正式发布和验证所造成的真实限制，不是 ChatGPT 的提示，扩展也不会隐藏或绕过它。
+Google 可能显示**“Google 尚未验证此应用”**，或只允许已登记的测试用户连接。具体取决于项目的 OAuth 发布及验证状态，项目所有者可在 Google Cloud 控制台核实。
 
 只有当授权页面显示 **Google Photos for ChatGPT**，且请求的权限恰好是 `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` 时才应继续。完整原因、工作原理和数据流见 [OAuth、隐私与技术原理](docs/OAUTH_PRIVACY_AND_ARCHITECTURE.zh-CN.md)。
 
@@ -35,11 +35,11 @@ Google 目前可能显示**“Google 尚未验证此应用”**、提示应用�
 6. 第一次使用时登录并授权自己的 Google 账号。
 7. 选择照片并点击“完成”。
 
-完成一次授权后，后续点击会复用该账号仍有效的短期访问令牌 和预先创建的 standby Picker session。真正可见的 Google 相册页面只会在用户点击后打开。
+如果相册属于当前登录 Chrome 的账号，打开插件弹窗 → **连接与隐私** → **使用当前 Chrome 账号（自动续期）**。同意后，Chrome 会在需要时为这个账号提供有效令牌。相册属于其他账号时，可以继续使用 Google 官方账号选择器。升级会保留原来的选择。
 
 ## 主要功能
 
-- 正式构建配置 Web OAuth Client 后，使用 `chrome.identity.launchWebAuthFlow` 和 `prompt=select_account` 打开真正的 Google 官方账号选择器。
+- 可选择由 Chrome 管理当前账号的授权，也可通过 Google 官方选择器切换相册账号。
 - 普通 Release 用户不需要 Token、Client ID、Google Cloud、npm 或开发环境。
 - Google Photos 官方选择器，支持单选和多选。
 - Google Photos 权限只有 `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`。
@@ -53,7 +53,11 @@ Google 目前可能显示**“Google 尚未验证此应用”**、提示应用�
 
 ## 安装发行包
 
-1. 从 [GitHub Releases](https://github.com/chessyuan/google-photos-for-chatgpt/releases) 下载 ZIP。
+已有用户将安装包解压到 Chrome 正在加载的原扩展目录，覆盖旧文件，然后在 `chrome://extensions` 的扩展卡片上点 **重新加载**。卡片应显示 **1.3.0**。
+
+首次安装按以下步骤操作。
+
+1. 从 [GitHub 最新正式版](https://github.com/chessyuan/google-photos-for-chatgpt/releases/latest) 下载扩展安装包。
 2. 解压到一个长期保留的文件夹。
 3. 打开 `chrome://extensions`。
 4. 开启“开发者模式”。
@@ -94,7 +98,7 @@ Popup 和 Options 会显示：
 ## 工作方式
 
 ```text
-Google 官方账号选择器（或明确的 Chrome 配置文件降级模式）
+Google 官方账号选择器或用户指定的 Chrome 配置文件账号
 → POST https://photospicker.googleapis.com/v1/sessions
 → 打开 pickerUri/autoclose
 → 按 Google pollingConfig 轮询
@@ -104,7 +108,9 @@ Google 官方账号选择器（或明确的 Chrome 配置文件降级模式）
 → DELETE Picker session
 ```
 
-账号选择器构建使用 `chrome.identity.launchWebAuthFlow` 和 Google 的 `prompt=select_account`。短期 token 保存在可信扩展存储中，可跨重启恢复；到期或 API 拒绝后只对已验证的同一账号尝试静默续期，需重新登录或同意授权时仍由用户操作。扩展没有 refresh token 或 Client Secret。没有配置 Web OAuth Client 的开发构建才降级使用 `getAuthToken`，并把 token 明确绑定到界面显示的 Chrome 配置文件账号。
+Chrome 账号模式通过 `getAuthToken` 按需取令牌，扩展记住绑定的账号标识。账号退出或更换时会提示重新选择。网页选择器模式会静默续期，普通点击需要重新验证时会提示 Google 使用上次已核实的账号，并核对返回的身份。主动切换账号时才要求重新选账号。[Chrome Identity](https://developer.chrome.com/docs/extensions/reference/api/identity)
+
+若大约每周都需要重新同意授权，维护者可核对 **Google Auth Platform → Audience → Publishing status**。对于申请相册权限的 External 应用，Testing 状态下的测试用户授权会在同意后 7 天到期。选图网页还要求浏览器登录拥有该次选图会话的 Google 账号。[Google 发布状态说明](https://support.google.com/cloud/answer/15549945?hl=zh-Hans) · [Google Photos 会话规则](https://developers.google.com/photos/picker/reference/rest/v1/sessions)
 
 ## 隐私
 
@@ -117,11 +123,11 @@ Google 官方账号选择器（或明确的 Chrome 配置文件降级模式）
 | 权限 | 用途 |
 |---|---|
 | `identity` | 通过 Chrome Identity 获取和刷新 Google OAuth token。 |
-| `identity.email` | 在账号选择器 Client 不可用时，显示并明确使用当前 Chrome 配置文件账号。 |
+| `identity.email` | 显示当前 Chrome 账号，并核对它是否与用户绑定的相册账号一致。 |
 | `storage` | 保存临时 Picker/job 状态、断开连接偏好，以及保存在可信扩展存储中的账号选择器授权；不保存图片 bytes。 |
 | `activeTab` | 让 Popup 操作用户当前选中的 ChatGPT 页面。 |
 | `scripting` | 扩展更新后向已经打开的 ChatGPT 页面重新挂载本地脚本，保留页面草稿。 |
-| `alarms` | 在 MV3 Service Worker 休眠期间处理 standby session 过期和刷新。 |
+| `alarms` | 处理备用选图会话过期，并按授权到期时间唤醒后台，为同一账号尝试静默续期。 |
 | `https://chatgpt.com/*` | 注入快捷图标并把所选文件交给当前 ChatGPT 输入框。 |
 | `https://photospicker.googleapis.com/*` | 创建、轮询、读取和删除 Picker session。 |
 | `https://oauth2.googleapis.com/*` | 用户断开连接时撤销账号选择器模式的 access token。 |

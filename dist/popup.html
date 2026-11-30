@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Google Photos for ChatGPT</title>
     <script type="module" crossorigin src="./popup.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/ui-kfCpsLIV.css">
+    <link rel="stylesheet" crossorigin href="./assets/ui-CeRVnln5.css">
   </head>
   <body class="popup-body">
     <main class="panel">
@@ -26,9 +26,10 @@
             <p id="connection-detail" class="connection-detail"></p>
           </div>
         </div>
-        <div id="connected-actions" class="compact-actions" hidden>
-          <button id="reconnect" class="quiet compact" type="button" data-i18n="reconnect">Reconnect</button>
-          <button id="disconnect" class="quiet compact danger" type="button" data-i18n="disconnect">Disconnect Google Photos</button>
+        <div class="compact-actions">
+          <button id="open-options" class="quiet compact" type="button" data-i18n="options">Connection and privacy</button>
+          <button id="reconnect" class="quiet compact" type="button" data-i18n="reconnect" hidden>Reconnect</button>
+          <button id="disconnect" class="quiet compact danger" type="button" data-i18n="disconnect" hidden>Disconnect Google Photos</button>
         </div>
       </section>
 
@@ -51,7 +52,6 @@
       <details>
         <summary data-i18n="developerTests">Developer tests</summary>
         <div class="stack">
-          <button id="open-options" class="secondary" type="button" data-i18n="options">Connection and privacy</button>
           <button id="phase-one" class="secondary" type="button" data-i18n="phaseOne">Open Phase 1 test page</button>
           <button id="phase-two" class="secondary" type="button" data-i18n="phaseTwo">Run Phase 2 ChatGPT test</button>
         </div>

@@ -1,6 +1,6 @@
 # 隐私政策 — Google Photos for ChatGPT
 
-最后更新：2026 年 10 月 17 日
+最后更新于 2026 年 11 月 30 日。
 
 本次补充：用户主动选择的图片及视频均可在浏览器内存中处理并交付 ChatGPT。新增的 `scripting` 权限仅用于更新后向已授权的 ChatGPT 页面重新挂载扩展本地脚本，不会自动刷新页面或发送草稿。Google scope 不变；视频下载新增 `https://*.googlevideo.com/*` 网络权限，用于跟随 Google 视频 CDN 跳转，内容脚本仍仅在 ChatGPT 注入。
 
@@ -12,7 +12,7 @@ Google Photos for ChatGPT 是独立开源浏览器扩展，与 Google 或 OpenAI
 
 ## Google 授权
 
-- 授权由 Chrome `chrome.identity` API 和 Google OAuth 服务完成。正式构建配置账号选择器 Client 后，切换账号会打开 Google 官方账号选择器。
+- 用户可以选择 Chrome 托管当前账号授权，或通过 Google 官方账号选择器连接其他相册。Chrome 模式把选定的账号标识写入可信扩展存储。令牌由 Chrome 缓存，界面通过 Chrome 读取当前邮箱并显示。
 - 扩展绝不会要求用户在扩展中输入 Google 密码。
 - Google Photos 权限只有 `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`。
 - 此 scope 允许扩展创建、查询和删除 Picker session，并读取用户在该 Picker session 中明确选择的媒体项目。
@@ -33,6 +33,8 @@ Google Photos for ChatGPT 是独立开源浏览器扩展，与 Google 或 OpenAI
 
 `chrome.storage.local` 保存断开连接偏好，以及账号选择器的短期 token、Google 返回的过期时间、所选账号标识和选择时间。扩展不延长 token 的有效期。过期 token 不能访问 API；只对已验证的同一账号尝试 Google 静默续期。如 Google 要求重新登录或同意授权，会在下次用户操作时发起授权。任何存储区域都不会保存 refresh token、Client Secret、图片 bytes、Google 密码或私钥。断开连接会删除两份授权及账号标识。
 
+网页选择器模式可在 Chrome 运行时通过一次性闹钟续期。下次重试时间、错误类别和次数随账号记录保存。Chrome 托管模式在需要时向 Chrome 取令牌。断开连接会清除账号记录并取消续期。选图任务结束时会释放媒体清单，历史状态保留选择数量。
+
 ## 数据流向
 
 扩展会与以下服务通信：
@@ -46,7 +48,7 @@ Google Photos for ChatGPT 是独立开源浏览器扩展，与 Google 或 OpenAI
 
 ## 保留与删除
 
-- Chrome 配置文件降级模式的 token 保留在 Chrome Identity 缓存；账号选择器 token 保留在限制为可信扩展上下文的存储中。两者都可以通过“断开 Google 相册”清理本地状态。
+- Chrome 托管的令牌由 Chrome Identity 缓存，网页选择器的令牌保存在可信扩展存储中。“断开 Google 相册”会清理两种方式的本地状态。
 - 扩展会在完成、取消、过期或失败后尽力删除 Picker session；Google 也会在服务器端使 session 过期。
 - 图片 bytes 只在当前内存传输期间存在，操作结束或浏览器上下文结束后不会由扩展保留。
 - `chrome.storage.session` 临时数据随浏览器会话结束而清空。

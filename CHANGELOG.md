@@ -4,10 +4,17 @@ All notable changes to Google Photos for ChatGPT are documented here. Versions f
 
 Google Photos for ChatGPT 的重要变化记录在此，版本号遵循语义化版本。
 
-## [Unreleased]
+## [1.3.0] - 2026-11-30 · Release / 正式版
 
-- Google OAuth production verification and unrestricted public-account availability remain pending.
-- Google OAuth 正式验证及面向所有普通账号的公开可用性仍待完成。
+- Choose **Use current Chrome account (automatic renewal)** in **Connection and privacy** to let Chrome manage tokens for the selected profile. Existing connections keep their account and sign-in method on upgrade.
+- The web chooser tries to renew the last verified account silently, including after a worker restart. Concurrent clicks share one sign-in dialog when Google requests interaction. Temporary network failures retry with increasing delays.
+- A click can reuse a matching Picker session request already in progress. A custom item limit starts its own request immediately. In an isolated Chrome test with a simulated 600 ms Google response, median click-to-window-request time fell from 876 ms in 1.2.1 to 482 ms in 1.3.0. [Test setup and results](PERFORMANCE.md#picker-startup-under-a-delayed-session-response)
+- Interrupted selection checks retry up to twice within the session deadline. Ready files go directly to the composer. Finished jobs release their media lists and retain the selected count.
+
+- 在**连接与隐私**中选择**使用当前 Chrome 账号（自动续期）**，可让 Chrome 为选定的账号管理令牌。升级会保留现有账号和连接方式。
+- 使用网页选择器时，扩展优先为上次已核实的账号静默续期，后台重启后也能恢复调度。临时断网会逐步延长重试间隔，Google 要求重新登录时，多次点击共用一个授权窗口。
+- 点击选图时可以复用正在创建的匹配会话。自定义数量会立即发起自己的请求。在隔离 Chrome 中固定模拟 Google 响应为 600 毫秒时，从点击到请求打开窗口的中位数从 1.2.1 的 876 毫秒降至 1.3.0 的 482 毫秒。[测试方法与结果](PERFORMANCE.md#picker-startup-under-a-delayed-session-response)
+- 查询选图状态遇到网络中断时，会在会话期限内重试最多两次。附件就绪后立即交给输入框。已结束任务释放媒体清单并保留选择数量。
 
 ## [1.2.0] - 2026-11-23 · Release / 正式版
 
@@ -42,7 +49,7 @@ Google Photos for ChatGPT 的重要变化记录在此，版本号遵循语义化
 - Initial open-source release with Google Photos Picker, ChatGPT attachment handoff, session lifecycle management, and installable `dist/`.
 - 首次开源发布，包含 Google Photos Picker、ChatGPT 附件导入、session 生命周期管理和可安装的 `dist/`。
 
-[Unreleased]: https://github.com/chessyuan/google-photos-for-chatgpt/compare/v1.2.0...HEAD
+[1.3.0]: https://github.com/chessyuan/google-photos-for-chatgpt/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/chessyuan/google-photos-for-chatgpt/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/chessyuan/google-photos-for-chatgpt/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/chessyuan/google-photos-for-chatgpt/releases/tag/v1.0.0

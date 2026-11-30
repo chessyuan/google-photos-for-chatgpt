@@ -106,6 +106,7 @@ export interface PickerJob {
   expireTime?: string
   pollingConfig?: PollingConfig
   mediaItems?: PickedMediaItem[]
+  selectedCount?: number
   warnings: string[]
   error?: string
   attachment?: AttachmentResult
@@ -144,10 +145,12 @@ export interface GoogleAuthState {
   status: GoogleAuthStatus
   connected: boolean
   authorized: boolean
+  hasSavedConnection?: boolean
   message: string
   accountEmail?: string
   accountKey?: string
   accountSelection: 'google-chooser' | 'chrome-profile'
+  canChooseProvider?: boolean
   reason?:
     | 'required'
     | 'expired'
@@ -170,7 +173,7 @@ export type RuntimeRequest =
   | { type: 'GET_JOB'; targetTabId?: number }
   | { type: 'GET_CONFIG' }
   | { type: 'GET_AUTH_STATE' }
-  | { type: 'CONNECT_AUTH'; force?: boolean }
+  | { type: 'CONNECT_AUTH'; force?: boolean; provider?: 'chrome-profile' }
   | { type: 'DISCONNECT_AUTH' }
   | { type: 'ATTACH_RESULT'; jobId: string; result: AttachmentResult }
   | { type: 'CANCEL_JOB'; jobId: string }

@@ -31,8 +31,9 @@ const manifest = JSON.parse(
 if (manifest.manifest_version !== 3) {
   throw new Error('dist/manifest.json is not Manifest V3.')
 }
-if (manifest.version !== '1.2.0') {
-  throw new Error('dist manifest is not version 1.2.0.')
+const { version } = JSON.parse(await readFile(resolve(process.cwd(), 'package.json'), 'utf8'))
+if (manifest.version !== version) {
+  throw new Error('dist manifest does not match package version ' + version)
 }
 if (
   manifest.default_locale !== 'en' ||

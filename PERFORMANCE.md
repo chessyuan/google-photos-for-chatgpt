@@ -26,6 +26,18 @@ Picker startup pre-creates only the official Picker session. An earlier experime
 
 Google's returned `pollInterval` and `expireTime` remain authoritative. The fast path sends only one additional completion check and never spins. The implementation follows the official [Picker session lifecycle](https://developers.google.com/photos/picker/guides/sessions) and [media-item base URL parameters](https://developers.google.com/photos/picker/guides/media-items). A later stability correction reverted resized renditions and structured-clone Blob messaging after real ChatGPT uploads failed despite synthetic DOM acceptance; production now prioritizes byte/metadata consistency.
 
+## Picker startup under a delayed session response
+
+The 1.3.0 background integration fixture makes each session POST take 600 ms and clicks 100 ms after prewarming starts. The previous implementation issued two POSTs before opening the window, 850 ms after the click. The updated implementation opens it after 500 ms with one POST. These are deterministic worker timings with a simulated Google API. A click with a different item limit proceeds immediately. A matching POST gets up to one second of shared wait before the foreground path takes over.
+
+On November 30, 2026, an isolated Chrome profile loaded each unpacked build on the same machine. Each version ran three times with a 600 ms simulated Google response. The real content button received its click 117–132 ms after the first POST began. The window navigated to a local Picker fixture. Timings below are medians from that click.
+
+| Measurement | 1.2.1 | 1.3.0 |
+|---|---:|---:|
+| Session POSTs before the window opened | 2 | 1 |
+| Time to call Chrome's window API | 876 ms | 482 ms |
+| Time to the fixture's DOMContentLoaded event | 2,013 ms | 1,610 ms |
+
 ## Measured binary data-path experiment (disabled in production)
 
 `npm run benchmark:data-path`, 15 samples per size on this machine. Times compare binary → base64 → binary → Blob/File work with a Blob structured-clone simulation. They do not include network transfer, Chrome's real extension-context serialization, or ChatGPT upload validation. The faster experimental path is therefore not enabled in the production extension.

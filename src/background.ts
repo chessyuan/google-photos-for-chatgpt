@@ -12,6 +12,7 @@ import type {
   JobStatus,
   JobStatusMessage,
   PickerJob,
+  PickingSession,
   RuntimeRequest,
   RuntimeResponse,
   StandbyPickerSession,
@@ -31,12 +32,13 @@ import {
   connectGooglePhotos,
   createAuthorizedFetchSession,
   disconnectGooglePhotos,
-  getAccessToken,
+  getGoogleAuthorization,
   getAccessTokenForUserAction,
   getGoogleAuthState,
   getManifestClientId,
   isOAuthConfigured,
   prepareGoogleAuthorization,
+  requireChromeProfile,
 } from './background/google-auth'
 import {
   markGooglePhotosError,
@@ -81,6 +83,7 @@ import { message } from './shared/i18n'
 import { isVideo } from './shared/media'
 
 const pickerApi = new PickerApi(authorizedFetch)
+const pollRetryDelays = [0, 1000, 2000] as const
 const activePolls = new Set<string>()
 const finalizationFlight = new SingleFlight()
 const activePickerApis = new Map<string, Promise<PickerApi>>()
@@ -89,11 +92,14 @@ const completionCoordinator = new CompletionCoordinator()
 const completionProbesUsed = new Set<string>()
 const activeStreams = new Map<string, AbortController>()
 let standbyCreation: Promise<void> | undefined
+let standbyPostStarted = false
 let standbyReplaceRequested = false
 let lastPrewarmMissReason: 'auth unavailable' | undefined
 let authMaintenance: Promise<void> | undefined
 let authMaintenanceRequested = false
 let authMaintenanceGeneration = 0
+type AccountChange = 'switch' | 'chrome-profile' | 'disconnect'
+let accountChange: { kind: AccountChange; finished: Promise<void> } | undefined
 const terminalStatuses = new Set<JobStatus>([
   'complete',
   'cancelled',
@@ -296,10 +302,10 @@ async function createStandbySession(replaceUsed: boolean): Promise<void> {
   }
   if (current) await discardStandbySession(current.sessionId)
 
-  let accessToken: string
+  let authorization
   const authStartedAt = performance.now()
   try {
-    accessToken = await getAccessToken(false)
+    authorization = await getGoogleAuthorization(false)
   } catch {
     lastPrewarmMissReason = 'auth unavailable'
     return
@@ -312,8 +318,9 @@ async function createStandbySession(replaceUsed: boolean): Promise<void> {
   const createStartedAt = performance.now()
   try {
     const standbyApi = new PickerApi(
-      await createAuthorizedFetchSession(accessToken),
+      await createAuthorizedFetchSession(authorization.token),
     )
+    standbyPostStarted = true
     session = await standbyApi.createSession(DEFAULT_MAX_ITEM_COUNT, false)
     await markGooglePhotosReady(
       message('pickerReadyDetail'),
@@ -330,6 +337,7 @@ async function createStandbySession(replaceUsed: boolean): Promise<void> {
     session,
     DEFAULT_MAX_ITEM_COUNT,
   )
+  standby.accountKey = authorization.accountKey
   let duplicate = false
   await withStandbySessionLock(async () => {
     const existing = await readStandbySession()
@@ -351,6 +359,7 @@ async function createStandbySession(replaceUsed: boolean): Promise<void> {
 }
 
 async function prewarmStandbySession(replaceUsed = false): Promise<void> {
+  if (accountChange) return
   if (standbyCreation) {
     if (replaceUsed) standbyReplaceRequested = true
     return standbyCreation
@@ -363,6 +372,7 @@ async function prewarmStandbySession(replaceUsed = false): Promise<void> {
       })
     })
     .finally(() => {
+      standbyPostStarted = false
       standbyCreation = undefined
       if (standbyReplaceRequested) {
         standbyReplaceRequested = false
@@ -377,6 +387,7 @@ function scheduleStandbyPrewarm(replaceUsed = false): void {
 }
 
 function scheduleAuthMaintenance(): void {
+  if (accountChange) return
   if (authMaintenance) {
     authMaintenanceRequested = true
     return
@@ -408,9 +419,12 @@ async function takeStandbySession(
   missReason?: string
 }> {
   await retirePreloadedPicker()
+  const creation = maxItemCount === DEFAULT_MAX_ITEM_COUNT ? standbyCreation : undefined
   const result = await consumeStandbyAfterCreation(
     maxItemCount,
-    standbyCreation,
+    creation,
+    undefined,
+    () => creation === standbyCreation && standbyPostStarted,
   )
   debugEvent('chrome.storage.session read latency', {
     milliseconds: Number(result.storageReadMilliseconds.toFixed(1)),
@@ -466,18 +480,18 @@ async function notifyJob(job: PickerJob): Promise<void> {
     job: visible,
   }
 
-  try {
-    await chrome.action.setBadgeBackgroundColor({
+  // The badge and the page are independent consumers. Attachment handoff
+  // can start immediately even when the toolbar is slow to repaint.
+  void Promise.all([
+    chrome.action.setBadgeBackgroundColor({
       tabId: job.targetTabId,
-      color: job.status === 'error' ? '#b91c1c' : '#2563eb',
-    })
-    await chrome.action.setBadgeText({
+      color: visible.status === 'error' ? '#b91c1c' : '#2563eb',
+    }),
+    chrome.action.setBadgeText({
       tabId: job.targetTabId,
-      text: statusBadge(job.status, visible.selectedCount),
-    })
-  } catch {
-    // The target tab may have closed. The persisted popup status remains.
-  }
+      text: statusBadge(visible.status, visible.selectedCount),
+    }),
+  ]).catch(() => undefined)
 
   try {
     if (job.targetKind === 'chatgpt') {
@@ -799,10 +813,8 @@ async function pollSession(job: PickerJob): Promise<void> {
     const apiTimeout = parseGoogleDuration(job.pollingConfig?.timeoutIn)
     const expireAt = job.expireTime ? Date.parse(job.expireTime) : 0
     const fallbackDeadline = Date.now() + (apiTimeout || 10 * 60 * 1000)
-    const deadline =
-      expireAt > Date.now()
-        ? Math.min(expireAt, fallbackDeadline)
-        : fallbackDeadline
+    const deadline = expireAt > 0 ? Math.min(expireAt, fallbackDeadline) : fallbackDeadline
+    let consecutiveFailures = 0
 
     while (Date.now() < deadline) {
       if (terminalStatuses.has(job.status) || !job.sessionId) return
@@ -810,10 +822,12 @@ async function pollSession(job: PickerJob): Promise<void> {
         job.pollingConfig?.pollInterval,
       )
       const interval = configuredInterval > 0 ? configuredInterval : 2000
-      const wakeReason = await completionCoordinator.wait(job.id, interval)
+      const delay = Math.max(interval, pollRetryDelays[consecutiveFailures]!)
+      const wakeReason = await completionCoordinator.wait(job.id, Math.min(delay, deadline - Date.now()))
       if (terminalStatuses.has(job.status) || !job.sessionId) return
+      if (Date.now() >= deadline) break
       if (wakeReason === 'completion') {
-        if (completionProbesUsed.has(job.id)) continue
+        if (consecutiveFailures > 0 || completionProbesUsed.has(job.id)) continue
         completionProbesUsed.add(job.id)
         markPerformance(
           job.performanceTrace,
@@ -822,7 +836,17 @@ async function pollSession(job: PickerJob): Promise<void> {
       }
 
       markPerformance(job.performanceTrace, performancePoints.sessionGetStart)
-      const session = await api.getSession(job.sessionId)
+      let session: PickingSession
+      try {
+        session = await api.getSession(job.sessionId)
+        consecutiveFailures = 0
+      } catch (error) {
+        const reason = pickerDiagnosticCode(error)
+        const lostResponse = reason === 'PICKER_API_NETWORK_ERROR' || reason === 'PICKER_API_TIMEOUT'
+        if (!lostResponse || consecutiveFailures >= pollRetryDelays.length - 1) throw error
+        consecutiveFailures += 1
+        continue
+      }
       if (terminalStatuses.has(job.status)) return
       markPerformance(job.performanceTrace, performancePoints.sessionGetResponse)
       job.pollingConfig = session.pollingConfig
@@ -1023,6 +1047,11 @@ async function beginPicker(
   standby?: StandbyPickerSession,
 ): Promise<'standby' | 'fallback'> {
   try {
+    ensureJobActive(job)
+    if (standby?.accountKey?.startsWith('chrome:')) {
+      await requireChromeProfile(standby.accountKey.slice('chrome:'.length))
+      ensureJobActive(job)
+    }
     let pickerUri = standby?.pickerUri
     const pickerMode: 'standby' | 'fallback' = standby ? 'standby' : 'fallback'
     if (!pickerUri) {
@@ -1129,6 +1158,8 @@ async function startPicker(
   request: Extract<RuntimeRequest, { type: 'START_PICKER' }>,
   sender: chrome.runtime.MessageSender,
 ): Promise<RuntimeResponse> {
+  if (accountChange) throw new UserFacingError(message('accountChangeInProgress'))
+  const generation = authMaintenanceGeneration
   debugEpochTimestamp(
     'click timestamp',
     request.clickStartedAt ?? performance.timeOrigin + performance.now(),
@@ -1193,6 +1224,7 @@ async function startPicker(
     )
   }
 
+  if (generation !== authMaintenanceGeneration) throw new UserFacingError(message('accountChangeInProgress'))
   const concurrentStart = activePickerStartsByTab.get(tabId)
   if (concurrentStart) {
     return {
@@ -1292,6 +1324,31 @@ async function cancelActiveJobsForAuthorizationChange(): Promise<void> {
   }
 }
 
+function changeAccount(kind: AccountChange): Promise<void> {
+  if (accountChange?.kind === kind) return accountChange.finished
+  if (accountChange && kind !== 'disconnect') throw new UserFacingError(message('accountChangeInProgress'))
+  const generation = ++authMaintenanceGeneration
+  const finished = (async () => {
+    await cancelActiveJobsForAuthorizationChange()
+    if (standbyCreation) await standbyCreation
+    await discardStandbySession()
+    if (generation !== authMaintenanceGeneration) throw new UserFacingError(message('accountChangeInProgress'))
+    if (kind === 'disconnect') {
+      await disconnectGooglePhotos()
+      await chrome.alarms.clear(AUTH_RENEWAL_ALARM)
+    } else {
+      await connectGooglePhotos(true, kind === 'chrome-profile' ? kind : undefined)
+    }
+  })().finally(() => {
+    if (generation !== authMaintenanceGeneration) return
+    accountChange = undefined
+    // A cancelled switch leaves the previous account connected.
+    scheduleAuthMaintenance()
+  })
+  accountChange = { kind, finished }
+  return finished
+}
+
 function isRuntimeRequest(value: unknown): value is RuntimeRequest {
   if (!value || typeof value !== 'object' || !('type' in value)) return false
   const type = (value as { type: unknown }).type
@@ -1345,24 +1402,23 @@ async function handleRequest(
       return { ok: true, authState }
     }
     case 'CONNECT_AUTH':
-      if (request.force) {
-        authMaintenanceGeneration += 1
-        await cancelActiveJobsForAuthorizationChange()
-        if (standbyCreation) await standbyCreation
-        await discardStandbySession()
+      if (request.provider === 'chrome-profile') {
+        if (sender.url !== chrome.runtime.getURL('options.html')) {
+          throw new UserFacingError(message('useConnectionSettings'))
+        }
+        await changeAccount('chrome-profile')
+      } else if (request.force) {
+        await changeAccount('switch')
+      } else {
+        if (accountChange) throw new UserFacingError(message('accountChangeInProgress'))
+        await connectGooglePhotos()
+        scheduleAuthMaintenance()
       }
-      await connectGooglePhotos(Boolean(request.force))
-      scheduleAuthMaintenance()
       await prewarmStandbySession(false)
       return { ok: true, authState: await getGoogleAuthState() }
     case 'DISCONNECT_AUTH':
     case 'CLEAR_AUTH':
-      authMaintenanceGeneration += 1
-      await cancelActiveJobsForAuthorizationChange()
-      if (standbyCreation) await standbyCreation
-      await discardStandbySession()
-      await disconnectGooglePhotos()
-      await chrome.alarms.clear(AUTH_RENEWAL_ALARM)
+      await changeAccount('disconnect')
       return { ok: true, authState: await getGoogleAuthState() }
     case 'CANCEL_JOB': {
       const job = await getJob(request.jobId)
@@ -1557,9 +1613,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === AUTH_RENEWAL_ALARM) {
-    void chrome.tabs.query({ url: 'https://chatgpt.com/*' }).then((tabs) => {
-      if (tabs.length > 0) scheduleAuthMaintenance()
-    }).catch(() => undefined)
+    scheduleAuthMaintenance()
     return
   }
   if (alarm.name !== STANDBY_SESSION_ALARM) return
@@ -1620,6 +1674,12 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onStartup.addListener(() => {
   void recoverOpenChatGPTPages().catch(() => undefined)
 })
+
+// Chrome may drop one-shot alarms on restart or update. Restore from the
+// trusted account record once on worker start, even with no open ChatGPT tab.
+void chrome.alarms.get(AUTH_RENEWAL_ALARM).then((alarm) => {
+  if (!alarm) scheduleAuthMaintenance()
+}).catch(() => undefined)
 
 void resumeJobs().catch((error: unknown) => {
   debugEvent('could not resume Picker jobs', { error: friendlyError(error) })

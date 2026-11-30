@@ -36,7 +36,7 @@ h1 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
 .connection-dot.checking { background:#2563eb; box-shadow:0 0 0 3px rgb(37 99 235 / 0.12); }
 .connection-dot.disconnected { background:#f59e0b; box-shadow:0 0 0 3px rgb(245 158 11 / 0.13); }
 .connection-dot.error { background:#dc2626; box-shadow:0 0 0 3px rgb(220 38 38 / 0.12); }
-.compact-actions { display:flex; gap:7px; margin-top:11px; }
+.compact-actions { display:flex; flex-wrap:wrap; gap:7px; margin-top:11px; }
 .compact-actions .compact { width:auto; padding:7px 9px; font-size:12px; }
 .danger { color:#b91c1c; }
 .account-actions { display:grid; grid-template-columns:1fr; gap:8px; margin-top:16px; }

@@ -1,6 +1,6 @@
 {
   "name": "google-photos-for-chatgpt",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "A Chrome extension that lets you pick photos and videos from Google Photos and use them directly in ChatGPT.",
@@ -38,6 +38,8 @@
     "test:browser-picker-reopen": "node scripts/browser-picker-reopen-smoke.mjs",
     "test:browser-attachment": "node scripts/browser-attachment-smoke.mjs",
     "test:browser-runtime": "node scripts/browser-runtime-smoke.mjs",
+    "test:browser-auth": "node scripts/browser-auth-smoke.mjs",
+    "test:browser-chrome-profile": "node scripts/browser-chrome-profile-smoke.mjs",
     "test:browser-download": "node scripts/browser-download-smoke.mjs",
     "verify:dist": "node scripts/verify-dist.mjs"
   },

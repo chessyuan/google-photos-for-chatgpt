@@ -195,6 +195,20 @@ describe('standby Picker session storage', () => {
       .resolves.toMatchObject({ missReason: 'no session' })
   })
 
+  it('bounds a matching network request that stalls or starts just after the click', async () => {
+    vi.useFakeTimers()
+    let posting = false
+    let finished = false
+    const consuming = consumeStandbyAfterCreation(50, new Promise(() => undefined), undefined, () => posting)
+      .finally(() => { finished = true })
+    await vi.advanceTimersByTimeAsync(100)
+    posting = true
+    await vi.advanceTimersByTimeAsync(899)
+    expect(finished).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(consuming).resolves.toMatchObject({ missReason: 'no session' })
+  })
+
   it('does not consume a session that expired during the prewarm wait', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'))

@@ -62,9 +62,9 @@ The helper writes only public client IDs to ignored `.env.local`. Never copy the
 
 ## Authorization architecture
 
-- With a Web OAuth client, user-initiated connect/account-change calls `launchWebAuthFlow` with `prompt=select_account`. Prewarm restores saved authorization and may use a bounded non-interactive `prompt=none` flow with a verified `login_hint`; it never opens login UI or silently changes accounts.
-- Without a Web OAuth client, the fallback explicitly passes the visible Chrome profile account ID to `getAuthToken`. The UI labels this as the current Chrome account and never claims that Reconnect can choose another account.
-- A 401 clears the rejected provider token. Chooser mode requires a new user-initiated account selection after expiry; it never stores a refresh token.
+- With a Web OAuth client, an ordinary connect first tries the saved account. Explicit account selection and sign-in when required share one interactive chooser. A one-shot alarm restores or renews authorization through a bounded `prompt=none` flow for the verified account, including when all ChatGPT tabs are closed.
+- In a dual-client build, the options page can bind the current Chrome profile. Trusted local storage and its session copy then contain the provider and account ID. Chrome handles token caching and expiration. A web connection saved by a previous version continues to use the chooser until the user changes modes. Profile-only development builds also support `getAuthToken`.
+- A 401 invalidates the rejected token. Chooser mode can renew after expiry when Google confirms the same account. Transient network failures use persisted backoff. An explicit sign-in or consent request from Google waits for user interaction.
 - Disconnect clears local provider state, revokes the chooser token through Google's endpoint when available, and stores a non-sensitive disconnect preference.
 
 ## Architecture preservation rules

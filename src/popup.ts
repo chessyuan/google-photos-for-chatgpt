@@ -23,7 +23,6 @@ const phaseTwo = required<HTMLButtonElement>('#phase-two')
 const openOptions = required<HTMLButtonElement>('#open-options')
 const reconnect = required<HTMLButtonElement>('#reconnect')
 const disconnect = required<HTMLButtonElement>('#disconnect')
-const connectedActions = required<HTMLDivElement>('#connected-actions')
 const connectionDot = required<HTMLSpanElement>('#connection-dot')
 const connectionStatus = required<HTMLElement>('#connection-status')
 const connectionDetail = required<HTMLParagraphElement>('#connection-detail')
@@ -68,11 +67,10 @@ function authDetail(state: GoogleAuthState): string {
 function renderAuthState(state: GoogleAuthState): void {
   browserAuthorizationSupported = state.reason !== 'unsupported'
   connectionDot.className = 'connection-dot ' + state.status
-  connectedActions.hidden = !state.authorized
-  reconnect.hidden = !state.authorized
-  disconnect.hidden = !state.authorized
+  reconnect.hidden = !state.authorized && !state.hasSavedConnection
+  disconnect.hidden = reconnect.hidden
   reconnect.textContent = message(
-    state.accountSelection === 'google-chooser'
+    state.canChooseProvider || state.accountSelection === 'google-chooser'
       ? 'chooseAnotherAccount'
       : 'reconnectChromeAccount',
   )

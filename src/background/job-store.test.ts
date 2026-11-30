@@ -47,6 +47,30 @@ describe('job persistence recovery', () => {
     expect(set.mock.calls[1]![0][JOB_STORAGE_KEY].one.message).toBe('next')
   })
 
+  it.each(['complete', 'cancelled', 'error'] as const)('releases media metadata for %s history, including older saved jobs', async (status) => {
+    const historical = job('historical')
+    historical.status = status
+    historical.mediaItems = Array.from({ length: 2000 }, (_, i) => ({
+      id: String(i), createTime: '', type: 'PHOTO',
+      mediaFile: { filename: 'example.jpg', mimeType: 'image/jpeg', baseUrl: 'https://example.test/media/' + i },
+    }))
+    const active = { ...historical, id: 'active', status: 'ready' as const }
+    get.mockResolvedValue({ [JOB_STORAGE_KEY]: { historical } })
+    const store = await import('./job-store')
+    await store.putJob(active)
+    expect((await store.getJob('active'))?.mediaItems).toHaveLength(2000)
+    const previous = (await store.getJob('historical'))!
+    expect(store.publicJob(previous).selectedCount).toBe(2000)
+    expect(previous.mediaItems).toBeUndefined()
+    const ending = (await store.getJob('active'))!
+    ending.status = status
+    await store.putJob(ending)
+    const snapshot = set.mock.lastCall![0][JOB_STORAGE_KEY]
+    expect(snapshot.active.mediaItems).toBeUndefined()
+    expect(store.publicJob(snapshot.active).selectedCount).toBe(2000)
+    expect(JSON.stringify(snapshot).length).toBeLessThan(1000)
+  })
+
   it('prunes expired terminal history during long worker sessions', async () => {
     const store = await import('./job-store')
     const old = job('old')

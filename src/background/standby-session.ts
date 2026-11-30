@@ -107,7 +107,7 @@ export async function removeStandbySession(): Promise<void> {
 
 export async function consumeStandbySession(
   maxItemCount: number,
-  now = Date.now(),
+  now?: number,
 ): Promise<StandbyConsumeResult> {
   return withStandbySessionLock(async () => {
     const readStartedAt = performance.now()
@@ -116,7 +116,7 @@ export async function consumeStandbySession(
       0,
       performance.now() - readStartedAt,
     )
-    const missReason = getStandbyMissReason(session, maxItemCount, now)
+    const missReason = getStandbyMissReason(session, maxItemCount, now ?? Date.now())
     if (!session || missReason) {
       return { missReason, storageReadMilliseconds }
     }
@@ -130,7 +130,7 @@ export async function consumeStandbyAfterCreation(
   maxItemCount: number,
   inFlightCreation: Promise<unknown> | undefined,
   now?: number,
-  waitMilliseconds = 250,
+  isPostingSession: () => boolean = () => false,
 ): Promise<StandbyConsumeResult> {
   let result = await consumeStandbySession(maxItemCount, now)
   if (result.missReason === 'no session' && inFlightCreation) {
@@ -140,7 +140,12 @@ export async function consumeStandbyAfterCreation(
         // A failed speculative request must not fail the user's click.
         inFlightCreation.catch(() => undefined),
         new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, waitMilliseconds)
+          // Give a matching POST already on the wire up to one second in
+          // total. Slow authentication or cleanup gets only the initial 250 ms.
+          timer = setTimeout(() => {
+            if (isPostingSession()) timer = setTimeout(resolve, 750)
+            else resolve()
+          }, 250)
         }),
       ])
     } finally {

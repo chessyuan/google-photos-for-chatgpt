@@ -19,7 +19,7 @@ export function publicJob(job: PickerJob): PublicJob {
     targetKind: job.targetKind,
     status: job.status,
     message: job.message,
-    selectedCount: job.mediaItems?.length ?? 0,
+    selectedCount: job.mediaItems?.length ?? job.selectedCount ?? 0,
     warnings: [...job.warnings],
     error: job.error,
     updatedAt: job.updatedAt,
@@ -27,6 +27,17 @@ export function publicJob(job: PickerJob): PublicJob {
     performanceTrace: job.performanceTrace
       ? structuredClone(job.performanceTrace)
       : undefined,
+  }
+}
+
+function isTerminal(job: PickerJob): boolean {
+  return job.status === 'complete' || job.status === 'cancelled' || job.status === 'error'
+}
+
+function releaseFinishedMedia(job: PickerJob): void {
+  if (isTerminal(job) && job.mediaItems) {
+    job.selectedCount = job.mediaItems.length
+    delete job.mediaItems
   }
 }
 
@@ -39,7 +50,10 @@ export async function loadJobs(): Promise<void> {
     const cutoff = Date.now() - JOB_RETENTION_MS
 
     for (const job of Object.values(records ?? {})) {
-      if (job.updatedAt >= cutoff) jobs.set(job.id, job)
+      if (job.updatedAt >= cutoff) {
+        releaseFinishedMedia(job)
+        jobs.set(job.id, job)
+      }
     }
   })().catch((error: unknown) => {
     loaded = undefined
@@ -62,11 +76,9 @@ export async function putJob(job: PickerJob): Promise<void> {
   await loadJobs()
   const cutoff = Date.now() - JOB_RETENTION_MS
   for (const [id, existing] of jobs) {
-    if (
-      existing.updatedAt < cutoff &&
-      ['complete', 'cancelled', 'error'].includes(existing.status)
-    ) jobs.delete(id)
+    if (existing.updatedAt < cutoff && isTerminal(existing)) jobs.delete(id)
   }
+  releaseFinishedMedia(job)
   job.updatedAt = Date.now()
   jobs.set(job.id, job)
   await persistJobs()

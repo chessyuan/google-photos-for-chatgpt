@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DownloadPortMessage, PickerJob, PickedMediaItem, RuntimeRequest, RuntimeResponse, StandbyPickerSession } from './shared/types'
-import { JOB_STORAGE_KEY, STANDBY_SESSION_STORAGE_KEY } from './shared/constants'
+import { AUTH_RENEWAL_ALARM, JOB_STORAGE_KEY, STANDBY_SESSION_STORAGE_KEY } from './shared/constants'
 import type * as PickerApiModule from './background/picker-api'
 
 const api = vi.hoisted(() => ({
@@ -20,7 +20,8 @@ vi.mock('./background/google-auth', () => ({
   authorizedFetch: vi.fn(),
   connectGooglePhotos: vi.fn(), disconnectGooglePhotos: vi.fn(),
   createAuthorizedFetchSession: vi.fn(async () => async () => new Response(new Uint8Array([1, 2, 3]))),
-  getAccessToken: vi.fn(async () => { throw new Error('not connected') }),
+  getGoogleAuthorization: vi.fn(async () => { throw new Error('not connected') }),
+  requireChromeProfile: vi.fn(),
   getAccessTokenForUserAction: vi.fn(async () => 'test-token'),
   getGoogleAuthState: vi.fn(), getManifestClientId: vi.fn(), isOAuthConfigured: vi.fn(),
   prepareGoogleAuthorization: auth.prepareGoogleAuthorization,
@@ -53,6 +54,7 @@ describe('background lifecycle integration', () => {
   let runtimeMessage: ReturnType<typeof event<(request: unknown, sender: chrome.runtime.MessageSender, reply: (response: RuntimeResponse) => void) => boolean>>
   let connect: ReturnType<typeof event<(port: chrome.runtime.Port) => void>>
   let windowRemoved: ReturnType<typeof event<(windowId: number) => void>>
+  let alarmFired: ReturnType<typeof event<(alarm: { name: string }) => void>>
   let sendMessage: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
@@ -77,10 +79,11 @@ describe('background lifecycle integration', () => {
     vi.unstubAllGlobals()
   })
 
-  async function start(record: PickerJob, standby?: StandbyPickerSession) {
+  async function start(record: PickerJob, standby?: StandbyPickerSession, alarmAt?: number) {
     runtimeMessage = event()
     connect = event()
     windowRemoved = event()
+    alarmFired = event()
     sendMessage = vi.fn().mockResolvedValue(undefined)
     const stored: Record<string, unknown> = {
       [JOB_STORAGE_KEY]: { [record.id]: structuredClone(record) },
@@ -94,11 +97,15 @@ describe('background lifecycle integration', () => {
         remove: vi.fn(async (key: string) => { delete stored[key] }),
       } },
       tabs: {
+        query: vi.fn().mockResolvedValue([]),
         get: vi.fn(async (id: number) => ({ id, url: 'https://chatgpt.com/', active: true, windowId: 1 })),
         sendMessage, update: vi.fn(), remove: vi.fn(), onRemoved: event(), onUpdated: event(),
       },
       windows: { get: vi.fn(async () => ({ focused: true })), remove: vi.fn(), update: vi.fn(), create: vi.fn(), onRemoved: windowRemoved, WINDOW_ID_NONE: -1 },
-      alarms: { create: vi.fn(), clear: vi.fn(), onAlarm: event() },
+      alarms: {
+        create: vi.fn(), clear: vi.fn(), onAlarm: alarmFired,
+        get: vi.fn().mockResolvedValue(alarmAt ? { name: AUTH_RENEWAL_ALARM, scheduledTime: alarmAt } : undefined),
+      },
       action: { setBadgeText: vi.fn(), setBadgeBackgroundColor: vi.fn() },
     })
     await import('./background')
@@ -123,6 +130,44 @@ describe('background lifecycle integration', () => {
     await flush()
     expect((await store.getJob('job'))?.status).toBe('cancelled')
     expect(api.listAllMediaItems).not.toHaveBeenCalled()
+  })
+
+  it('keeps an open Picker and recovers its selection after a lost polling response', async () => {
+    const record = job()
+    record.pollingConfig = { pollInterval: '2s', timeoutIn: '60s' }
+    api.getSession.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ mediaItemsSet: true })
+    const store = await start(record)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect((await store.getJob('job'))?.status).toBe('picking')
+    expect(chrome.windows.remove).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(api.getSession).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await store.getJob('job'))?.status).toBe('ready')
+    expect(api.getSession.mock.calls).toEqual([['session'], ['session']])
+    expect(api.listAllMediaItems).toHaveBeenCalledOnce()
+  })
+
+  it('stops retrying an offline Picker after two retries', async () => {
+    api.getSession.mockRejectedValue(new TypeError('Failed to fetch'))
+    const store = await start(job())
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(api.getSession).toHaveBeenCalledTimes(3)
+    expect((await store.getJob('job'))?.status).toBe('error')
+    expect(api.createSession).not.toHaveBeenCalled()
+  })
+
+  it('respects the session deadline while waiting to retry a network failure', async () => {
+    const record = job()
+    record.pollingConfig = { pollInterval: '0.1s', timeoutIn: '0.5s' }
+    api.getSession.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const store = await start(record)
+    await vi.advanceTimersByTimeAsync(100)
+    expect((await store.getJob('job'))?.status).toBe('picking')
+    await vi.advanceTimersByTimeAsync(400)
+    expect(api.getSession).toHaveBeenCalledOnce()
+    expect((await store.getJob('job'))?.status).toBe('error')
   })
 
   it('does not revive a cancelled job when metadata arrives late', async () => {
@@ -296,6 +341,116 @@ describe('background lifecycle integration', () => {
     expect(chrome.windows.create).not.toHaveBeenCalled()
   })
 
+  it('opens the in-flight 600 ms session with one POST when clicked 100 ms into prewarm', async () => {
+    await start(job('complete'))
+    const account = await import('./background/google-auth')
+    vi.mocked(account.getGoogleAuthorization).mockResolvedValueOnce({ token: 'warm-token', grantedScopes: [], provider: 'google-chooser' })
+    let serial = 0
+    api.createSession.mockImplementation(() => {
+      const id = 'slow-' + ++serial
+      return new Promise((resolve) => setTimeout(() => resolve({
+        id, pickerUri: 'https://photos.google.com/picker/' + id, expireTime: job().expireTime,
+        pollingConfig: { pollInterval: '2s', timeoutIn: '60s' }, mediaItemsSet: false,
+      }), 600))
+    })
+    const prewarming = request({ type: 'WARM_PICKER' })
+    await vi.advanceTimersByTimeAsync(100)
+    const clickedAt = Date.now()
+    let opened: { elapsed: number; creates: number } | undefined
+    vi.mocked(chrome.windows.create).mockImplementation(() => {
+      opened = { elapsed: Date.now() - clickedAt, creates: serial }
+      return Promise.resolve({ id: 3, tabs: [{ id: 3, windowId: 3 }] }) as unknown as void
+    })
+    const opening = request({ type: 'START_PICKER' })
+    await vi.advanceTimersByTimeAsync(1000)
+    await Promise.all([prewarming, opening])
+    expect(opened).toEqual({ elapsed: 500, creates: 1 })
+  })
+
+  it('starts a custom-size picker immediately during an unrelated prewarm', async () => {
+    await start(job('complete'))
+    const account = await import('./background/google-auth')
+    vi.mocked(account.getGoogleAuthorization).mockResolvedValueOnce({ token: 'warm-token', grantedScopes: [], provider: 'google-chooser' })
+    api.createSession.mockImplementation((max: number) => new Promise((resolve) =>
+      setTimeout(() => resolve({ id: 'size-' + max, pickerUri: 'https://photos.google.com/picker/' + max,
+        expireTime: job().expireTime, mediaItemsSet: false }), 600),
+    ))
+    vi.mocked(chrome.windows.create).mockResolvedValue({ id: 3, tabs: [{ id: 3, windowId: 3 }] } as unknown as void)
+    const warming = request({ type: 'WARM_PICKER' })
+    await vi.advanceTimersByTimeAsync(100)
+    const opening = request({ type: 'START_PICKER', maxItemCount: 5 })
+    await vi.advanceTimersByTimeAsync(0)
+    const createdByClick = api.createSession.mock.calls.map(([count]) => count)
+    await vi.advanceTimersByTimeAsync(1200)
+    await Promise.all([warming, opening])
+    expect(createdByClick).toEqual([50, 5])
+  })
+
+  it('restores a missing renewal alarm on worker startup without a ChatGPT tab', async () => {
+    const renewAt = Date.now() + 20 * 60_000
+    auth.prepareGoogleAuthorization.mockResolvedValue(renewAt)
+    await start(job('complete'))
+    expect(chrome.alarms.create).toHaveBeenCalledWith(AUTH_RENEWAL_ALARM, { when: renewAt })
+    expect(api.createSession).not.toHaveBeenCalled()
+    expect(chrome.windows.create).not.toHaveBeenCalled()
+  })
+
+  it('keeps a tab from preparing the old account or reopening sign-in during disconnect', async () => {
+    await start(job('complete'), {
+      sessionId: 'old-account', pickerUri: 'https://photos.google.com/picker/old-account',
+      expireTime: new Date(Date.now() + 3600_000).toISOString(), createdAt: Date.now(),
+      used: false, ready: false, maxItemCount: 50,
+    })
+    const account = await import('./background/google-auth')
+    let finishCleanup!: () => void
+    const deleting = new Promise<void>((started) => {
+      api.deleteSession.mockImplementationOnce(() => new Promise<void>((resolve) => {
+        finishCleanup = resolve
+        started()
+      }))
+    })
+    const disconnecting = request({ type: 'DISCONNECT_AUTH' })
+    await deleting
+    try {
+      await request({ type: 'WARM_PICKER' })
+      expect(account.getGoogleAuthorization).not.toHaveBeenCalled()
+      await expect(request({ type: 'START_PICKER' })).resolves.toMatchObject({ ok: false })
+      expect(account.getAccessTokenForUserAction).not.toHaveBeenCalled()
+    } finally {
+      finishCleanup()
+      await disconnecting
+    }
+  })
+
+  it('keeps an existing alarm on wake and schedules its successor with all ChatGPT tabs closed', async () => {
+    const renewAt = Date.now() + 55 * 60_000
+    auth.prepareGoogleAuthorization.mockResolvedValue(renewAt)
+    await start(job('complete'), undefined, Date.now() + 60_000)
+    expect(auth.prepareGoogleAuthorization).not.toHaveBeenCalled()
+    alarmFired.listeners[0]!({ name: AUTH_RENEWAL_ALARM })
+    await flush()
+    expect(chrome.alarms.create).toHaveBeenCalledWith(AUTH_RENEWAL_ALARM, { when: renewAt })
+    expect(api.createSession).not.toHaveBeenCalled()
+    expect(chrome.windows.create).not.toHaveBeenCalled()
+  })
+
+  it('delivers ready attachments to the composer while the toolbar badge is still updating', async () => {
+    api.getSession.mockResolvedValueOnce({ mediaItemsSet: true })
+    await start(job())
+    let releaseBadge!: () => void
+    const slowBadge = new Promise<void>((resolve) => { releaseBadge = resolve })
+    vi.mocked(chrome.action.setBadgeBackgroundColor).mockImplementation(() => slowBadge)
+    try {
+      await vi.advanceTimersByTimeAsync(10)
+      expect(sendMessage).toHaveBeenCalledWith(1, expect.objectContaining({
+        job: expect.objectContaining({ status: 'ready' }),
+      }))
+    } finally {
+      releaseBadge()
+      await flush()
+    }
+  })
+
   it('opens a prepared picker without waiting for toolbar badge updates', async () => {
     const standby: StandbyPickerSession = {
       sessionId: 'standby', pickerUri: 'https://photos.google.com/picker/standby/autoclose',
@@ -318,6 +473,18 @@ describe('background lifecycle integration', () => {
       releaseBadge?.()
       vi.mocked(chrome.action.setBadgeBackgroundColor).mockResolvedValue(undefined)
     }
+  })
+
+  it('refuses a prepared Chrome session after the bound profile changes', async () => {
+    const account = await import('./background/google-auth')
+    vi.mocked(account.requireChromeProfile).mockRejectedValueOnce(new Error('Chrome account changed'))
+    await start(job('complete'), {
+      sessionId: 'profile-standby', accountKey: 'chrome:original', used: false, ready: false, maxItemCount: 50,
+      pickerUri: 'https://photos.google.com/picker/old', expireTime: job().expireTime!, createdAt: Date.now(),
+    })
+    await expect(request({ type: 'START_PICKER' })).resolves.toMatchObject({ ok: false })
+    expect(account.requireChromeProfile).toHaveBeenCalledWith('original')
+    expect(chrome.windows.create).not.toHaveBeenCalled()
   })
 
   it('ignores late attachment acknowledgements after cancellation', async () => {
