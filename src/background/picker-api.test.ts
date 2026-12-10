@@ -74,6 +74,15 @@ describe('Picker API helpers', () => {
     expect(String(request.mock.calls[2]?.[0])).toContain('pageToken=next')
   })
 
+  it('preserves a structured scope refusal on 403 without treating other denials as missing consent', async () => {
+    const request = vi.fn(async () => Response.json({ error: { status: 'PERMISSION_DENIED', details: [
+      { reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' },
+    ] } }, { status: 403 }))
+    await expect(new PickerApi(request).createSession(3)).rejects.toMatchObject({
+      status: 403, reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT',
+    })
+  })
+
   it('aborts and reports a product error when the Picker API hangs', async () => {
     vi.useFakeTimers()
     const request: AuthorizedFetch = vi.fn(

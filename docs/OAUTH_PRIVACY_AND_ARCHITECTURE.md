@@ -35,7 +35,7 @@ The remaining verification work is tracked in [GOOGLE_OAUTH_VERIFICATION.md](GOO
 
 OAuth client IDs identify an application; they are public client configuration, not passwords or Client Secrets.
 
-- The **Web application client** is used with `chrome.identity.launchWebAuthFlow` and Google's `prompt=select_account`. It allows the user to choose which signed-in Google account owns the Photos library to open.
+- The **Web application client** uses `chrome.identity.launchWebAuthFlow`. Explicit account switching requests `prompt=select_account`. An unbound web connection can request `openid` to read Google's UserInfo subject. Subsequent renewals pass that subject as the login hint and check the returned account.
 - The **Chrome Extension client** powers **Use current Chrome account (automatic renewal)**. Chrome caches tokens and the extension pins requests to the selected primary account ID. This client also supports development builds configured with Chrome authorization alone.
 
 The fixed extension redirect is:

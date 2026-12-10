@@ -53,7 +53,7 @@ Record dated screenshots or exported text for each item. Redact project numbers 
    - Terms URL if supplied.
    - Developer contact email: `[OWNER DEVELOPER CONTACT — REQUIRED]`.
 5. Verify ownership of every configured domain in Google Search Console. Google requires production OAuth home/privacy/terms domains to be owned or authorized by the app owner. GitHub repository links are public documentation, but the owner must confirm whether the verification flow accepts the chosen host; the safest production choice is a custom domain owned and verified by the maintainer.
-6. In **Data Access**, declare exactly `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` and remove obsolete Photos Library scopes from the production project if they are not used by another production client.
+6. In **Data Access**, declare `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` for selected media and `openid` for the web account identifier.
 7. Record the exact category Google Cloud displays for this scope: non-sensitive, sensitive, or restricted. Do not infer this value from a blog post or source code.
 8. In **Clients**, confirm the OAuth client type is **Chrome Extension** and its item ID is exactly `igacbcmbkglkglkindhcpmagafnboolj`.
 9. In the Chrome Web Store Developer Dashboard, confirm a registered item exists with the same extension ID. Google's installed-app verification guidance requires a registered Chrome Web Store item matching the Chrome Extension OAuth client under review.
@@ -127,7 +127,7 @@ Justification:
 3. Open `https://chatgpt.com/`, sign in, and open a conversation.
 4. Click the four-color Google Photos icon immediately to the left of the ChatGPT composer.
 5. On first use, click **Connect Google Photos** if the popup is open, or continue from the icon click.
-6. Complete the Google OAuth screen. Verify that the app name is **Google Photos for ChatGPT** and that only the Google Photos Picker read-only permission is requested.
+6. Check the consent screen for **Google Photos for ChatGPT**. Photos access uses the Picker read-only permission. Web connections may also request `openid` for same-account renewal.
 7. Confirm that authorization automatically continues to the official Google Photos Picker without a second extension click.
 8. Select one or more photos and press **Done**.
 9. Confirm that the Picker closes and the selected images appear in the ChatGPT attachment area.

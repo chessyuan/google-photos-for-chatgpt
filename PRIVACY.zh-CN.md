@@ -1,6 +1,6 @@
 # 隐私政策 — Google Photos for ChatGPT
 
-最后更新于 2026 年 11 月 30 日。
+最后更新于 2026 年 12 月 10 日。
 
 本次补充：用户主动选择的图片及视频均可在浏览器内存中处理并交付 ChatGPT。新增的 `scripting` 权限仅用于更新后向已授权的 ChatGPT 页面重新挂载扩展本地脚本，不会自动刷新页面或发送草稿。Google scope 不变；视频下载新增 `https://*.googlevideo.com/*` 网络权限，用于跟随 Google 视频 CDN 跳转，内容脚本仍仅在 ChatGPT 注入。
 
@@ -12,9 +12,12 @@ Google Photos for ChatGPT 是独立开源浏览器扩展，与 Google 或 OpenAI
 
 ## Google 授权
 
+首次连接优先使用当前 Chrome 账号。Google 确认选片后，扩展核对已记录的窗口、标签页和相册会话。为避免二次确认，扩展可在同一选片窗口短暂打开本地空白页，随后关闭本次选片页和空白页，并返回 ChatGPT。内容脚本仅在 ChatGPT 运行。
+
 - 用户可以选择 Chrome 托管当前账号授权，或通过 Google 官方账号选择器连接其他相册。Chrome 模式把选定的账号标识写入可信扩展存储。令牌由 Chrome 缓存，界面通过 Chrome 读取当前邮箱并显示。
 - 扩展绝不会要求用户在扩展中输入 Google 密码。
 - Google Photos 权限只有 `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`。
+- 网页授权缺少已验证的账号标识时，扩展还会请求 `openid`，向 Google 的 UserInfo 接口读取账号标识，以便为所选账号续期。Chrome 托管授权使用已有的 Chrome 配置文件账号标识。“检查授权复用”会创建、读取并删除一个空选片会话。
 - 此 scope 允许扩展创建、查询和删除 Picker session，并读取用户在该 Picker session 中明确选择的媒体项目。
 - 扩展不会向普通用户显示 OAuth token，不会把 token 发送到项目自建服务器、写入仓库文件、网页 `localStorage` 或 Downloads。账号选择器的短期 token 保存在限制为 `TRUSTED_CONTEXTS` 的 `chrome.storage.local`，并有会话副本，使尚未过期的登录能跨浏览器重启或扩展重载恢复；ChatGPT content script 无法读取它。
 - “断开 Google 相册”会清理本地授权状态和会话 token；账号选择器模式还会请求 Google 官方 revoke endpoint 撤销 token。扩展只在 `chrome.storage.local` 保存一个非敏感的断开连接布尔偏好，防止重新连接前继续后台预热。

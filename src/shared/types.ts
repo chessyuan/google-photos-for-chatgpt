@@ -99,9 +99,14 @@ export interface PickerJob {
   updatedAt: number
   maxItemCount: number
   sessionId?: string
+  pickerUri?: string
+  pickerDocumentId?: string
+  pickerCloseUntil?: number
+  nextPollAt?: number
+  pollDeadline?: number
   pickerWindowId?: number
   pickerTabId?: number
-  pickerPresentation?: 'popup-window' | 'tab'
+  pickerPresentation?: 'dedicated-window' | 'popup-window' | 'tab'
   pickerWindowClosedAt?: number
   expireTime?: string
   pollingConfig?: PollingConfig
@@ -173,6 +178,7 @@ export type RuntimeRequest =
   | { type: 'GET_JOB'; targetTabId?: number }
   | { type: 'GET_CONFIG' }
   | { type: 'GET_AUTH_STATE' }
+    | { type: 'CHECK_AUTH_REUSE' }
   | { type: 'CONNECT_AUTH'; force?: boolean; provider?: 'chrome-profile' }
   | { type: 'DISCONNECT_AUTH' }
   | { type: 'ATTACH_RESULT'; jobId: string; result: AttachmentResult }
@@ -189,6 +195,8 @@ export type RuntimeResponse =
       clientId?: string
       oauthConfigured?: boolean
       authState?: GoogleAuthState
+      verifiedProvider?: GoogleAuthState['accountSelection']
+      webAccountUnbound?: boolean
       pickerOpened?: boolean
       pickerReused?: boolean
       pickerMode?: 'standby' | 'fallback'

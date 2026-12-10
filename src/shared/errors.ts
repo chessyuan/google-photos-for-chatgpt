@@ -8,12 +8,14 @@ export class UserFacingError extends Error {
 export class ApiError extends Error {
   readonly status: number
   readonly apiStatus?: string
+  readonly reason?: string
 
-  constructor(status: number, message: string, apiStatus?: string) {
+  constructor(status: number, message: string, apiStatus?: string, reason?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.apiStatus = apiStatus
+    this.reason = reason
   }
 }
 

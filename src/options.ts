@@ -21,6 +21,7 @@ const connectionDetail = required<HTMLParagraphElement>('#connection-detail')
 const connect = required<HTMLButtonElement>('#connect')
 const reconnect = required<HTMLButtonElement>('#reconnect')
 const useChromeAccount = required<HTMLButtonElement>('#use-chrome-account')
+const checkAuthReuse = required<HTMLButtonElement>('#check-auth-reuse')
 const disconnect = required<HTMLButtonElement>('#disconnect')
 let browserAuthorizationSupported = true
 let canSwitchAccount = true
@@ -93,6 +94,7 @@ function setBusy(busy: boolean): void {
   connect.disabled = busy || !browserAuthorizationSupported
   reconnect.disabled = busy || !canSwitchAccount
   useChromeAccount.disabled = busy
+  checkAuthReuse.disabled = busy
   disconnect.disabled = busy
 }
 
@@ -120,6 +122,25 @@ async function runConnection(force: boolean, provider?: 'chrome-profile'): Promi
   }
 }
 
+checkAuthReuse.addEventListener('click', async () => {
+  setBusy(true)
+  const version = 'v' + chrome.runtime.getManifest().version + ' · '
+  setStatus(message('checkingAuthReuse'))
+  try {
+    const response = await sendRequest({ type: 'CHECK_AUTH_REUSE' })
+    if (!response.ok || !response.verifiedProvider) {
+      throw new Error(response.ok ? message('authorizationFailed') : response.error)
+    }
+    const detail = response.verifiedProvider === 'chrome-profile' ? 'verifiedChromeReuse'
+      : response.webAccountUnbound ? 'unboundWebReuse' : 'verifiedWebReuse'
+    setStatus(version + message(detail), response.webAccountUnbound ? 'info' : 'success')
+  } catch (error) {
+    setStatus(version + message('authReuseFailed', errorMessage(error)), 'error')
+  } finally {
+    setBusy(false)
+  }
+})
+
 connect.addEventListener('click', () => void runConnection(false))
 reconnect.addEventListener('click', () => void runConnection(true))
 useChromeAccount.addEventListener('click', () => void runConnection(true, 'chrome-profile'))
@@ -142,6 +163,7 @@ disconnect.addEventListener('click', () => {
 })
 
 void (async () => {
+  setBusy(true)
   try {
     let response = await sendRequest({ type: 'GET_AUTH_STATE' })
     if (!response.ok || !response.authState) {
@@ -149,6 +171,7 @@ void (async () => {
     }
     renderAuthState(response.authState)
     if (response.authState.status === 'checking') {
+      setBusy(true)
       await sendRequest({ type: 'WARM_PICKER' })
       response = await sendRequest({ type: 'GET_AUTH_STATE' })
       if (!response.ok || !response.authState) {
@@ -160,5 +183,7 @@ void (async () => {
     }
   } catch (error) {
     setStatus(errorMessage(error), 'error')
+  } finally {
+    setBusy(false)
   }
 })()

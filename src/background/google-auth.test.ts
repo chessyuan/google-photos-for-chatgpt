@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   authorizedFetch,
+  authorizePickerClick,
+  checkSilentRenewal,
   connectGooglePhotos,
   createAuthorizedFetchSession,
   disconnectGooglePhotos,
@@ -10,6 +12,7 @@ import {
   GoogleAuthError,
   prepareGoogleAuthorization,
 } from './google-auth'
+import { ApiError } from '../shared/errors'
 import {
   AUTH_DISCONNECTED_STORAGE_KEY,
   GOOGLE_PHOTOS_READINESS_STORAGE_KEY,
@@ -135,7 +138,7 @@ describe('Google authorization state', () => {
         expect(authorizationUrl.searchParams.get('prompt')).toBe(
           'select_account',
         )
-        expect(authorizationUrl.searchParams.get('scope')).toBe(PICKER_SCOPE)
+        expect(authorizationUrl.searchParams.get('scope')?.split(' ')).toEqual([PICKER_SCOPE, 'openid'])
         const state = authorizationUrl.searchParams.get('state')
         return (
           'https://igacbcmbkglkglkindhcpmagafnboolj.chromiumapp.org/#' +
@@ -223,6 +226,120 @@ describe('Google authorization state', () => {
     getAuthToken.mockResolvedValue(authorization('native-token'))
   }
 
+  it('repairs a legacy web connection without forcing account selection and remembers the Google subject', async () => {
+    const previous = chooserLogin({ expiresAt: 0, loginHint: undefined })
+    const launch = vi.mocked(chrome.identity.launchWebAuthFlow)
+    launch.mockImplementation(async ({ url }) => {
+      const params = new URL(url).searchParams
+      return chrome.identity.getRedirectURL() + '#' + new URLSearchParams({
+        access_token: 'replacement-token', expires_in: '3600', state: params.get('state')!, scope: params.get('scope')!,
+      })
+    })
+    const info = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe('https://openidconnect.googleapis.com/v1/userinfo')
+      expect(new Headers(init.headers).get('Authorization')).toBe('Bearer replacement-token')
+      return Response.json({ sub: 'selected-secondary' })
+    })
+    vi.stubGlobal('fetch', info)
+    await getAccessTokenForUserAction()
+    await vi.waitFor(() => expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ loginHint: 'selected-secondary' }))
+    const first = new URL(launch.mock.calls[0]![0].url).searchParams
+    expect(launch.mock.calls[0]![0].interactive).toBe(true)
+    expect(first.has('prompt')).toBe(false)
+    expect(first.get('scope')?.split(' ')).toEqual([PICKER_SCOPE, 'openid'])
+    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).not.toMatchObject({ selectedAt: previous.selectedAt })
+    Object.assign(localStorage[WEB_OAUTH_STORAGE_KEY]!, { expiresAt: 0 })
+    sessionStorage = {}
+    vi.resetModules()
+    await (await import('./google-auth')).getAccessTokenForUserAction()
+    const renewed = new URL(launch.mock.calls[1]![0].url).searchParams
+    expect(launch.mock.calls.map(([flow]) => flow.interactive)).toEqual([true, false])
+    expect(renewed.get('prompt')).toBe('none')
+    expect(renewed.get('login_hint')).toBe('selected-secondary')
+    expect(info).toHaveBeenCalledTimes(2)
+  })
+
+  it('uses a native token when Chrome omits optional scope metadata, with Picker enforcing actual access', async () => {
+    signedInProfile()
+    getAuthToken.mockResolvedValue({ token: 'native-token' })
+    await expect(getAccessTokenForUserAction()).resolves.toBe('native-token')
+    expect(getAuthToken.mock.calls.map(([details]) => details.interactive)).toEqual([false])
+    getAuthToken.mockResolvedValue({ token: 'native-token', grantedScopes: [] })
+    await expect(getGoogleAuthorization(false)).rejects.toMatchObject({ code: 'scope' })
+  })
+
+  it('keeps interactive recovery available after silently restoring a native grant with no saved provider', async () => {
+    chooserLogin()
+    delete localStorage[WEB_OAUTH_STORAGE_KEY]
+    signedInProfile()
+    const click = await authorizePickerClick()
+    expect(getAuthToken.mock.calls.map(([details]) => details.interactive)).toEqual([false])
+    await expect(click.recover(new ApiError(401, 'rejected'))).resolves.toMatchObject({ provider: 'chrome-profile' })
+    expect(getAuthToken.mock.calls.map(([details]) => details.interactive)).toEqual([false, true])
+    expect(chrome.identity.launchWebAuthFlow).not.toHaveBeenCalled()
+  })
+
+  it('does not turn an offline native grant check into a sign-in window', async () => {
+    chooserLogin()
+    delete localStorage[WEB_OAUTH_STORAGE_KEY]
+    signedInProfile()
+    getAuthToken.mockRejectedValue(new Error('Network connection failed'))
+    await expect(getAccessTokenForUserAction()).rejects.toMatchObject({ code: 'unavailable' })
+    expect(getAuthToken.mock.calls.map(([details]) => details.interactive)).toEqual([false])
+    expect(chrome.identity.launchWebAuthFlow).not.toHaveBeenCalled()
+  })
+
+  it('tests native renewal by evicting a single cached token and reacquiring silently', async () => {
+    signedInProfile()
+    const first = await getGoogleAuthorization(false)
+    getAuthToken.mockResolvedValueOnce(authorization('fresh-native'))
+    await expect(checkSilentRenewal(first)).resolves.toMatchObject({ token: 'fresh-native' })
+    expect(removeCachedAuthToken).toHaveBeenCalledExactlyOnceWith({ token: first.token })
+    expect(clearAllCachedAuthTokens).not.toHaveBeenCalled()
+    expect(getAuthToken.mock.calls.map(([details]) => details.interactive)).toEqual([false, false])
+  })
+
+  it('checks web renewal before expiry without sacrificing a working token if Google needs consent', async () => {
+    const saved = chooserLogin()
+    const first = await getGoogleAuthorization(false)
+    const launch = vi.mocked(chrome.identity.launchWebAuthFlow)
+    launch.mockRejectedValueOnce(new Error('interaction_required'))
+    await expect(checkSilentRenewal(first)).rejects.toMatchObject({ code: 'required' })
+    expect(launch.mock.calls.map(([flow]) => flow.interactive)).toEqual([false])
+    expect(new URL(launch.mock.calls[0]![0].url).searchParams.get('prompt')).toBe('none')
+    await expect(getGoogleAuthorization(false)).resolves.toMatchObject({ token: saved.token })
+  })
+
+  it('uses the signed-in Chrome account on the first ordinary click and remembers it across worker restarts', async () => {
+    chooserLogin()
+    delete localStorage[WEB_OAUTH_STORAGE_KEY]
+    signedInProfile()
+    getAuthToken.mockRejectedValueOnce(new Error('OAuth2 not granted or revoked.'))
+    await expect(getGoogleAuthState()).resolves.toMatchObject({ authorized: false })
+    expect(getAuthToken).not.toHaveBeenCalled()
+    await expect(getAccessTokenForUserAction()).resolves.toBe('native-token')
+    expect(getAuthToken.mock.calls.map(([details]) => details.interactive)).toEqual([false, true])
+    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({ provider: 'chrome-profile', accountId: 'primary-account' })
+    sessionStorage = {}
+    vi.resetModules()
+    await expect((await import('./google-auth')).getAccessTokenForUserAction()).resolves.toBe('native-token')
+    expect(getAuthToken.mock.lastCall?.[0].interactive).toBe(false)
+    expect(chrome.identity.launchWebAuthFlow).not.toHaveBeenCalled()
+  })
+
+  it('silently promotes a verified matching web account and leaves a different chosen account alone', async () => {
+    const original = chooserLogin()
+    signedInProfile('different')
+    await expect(getAccessTokenForUserAction()).resolves.toBe(original.token)
+    expect(getAuthToken).not.toHaveBeenCalled()
+    signedInProfile('account-original')
+    getAuthToken.mockRejectedValueOnce(new Error('OAuth2 not granted or revoked.'))
+    await expect(getAccessTokenForUserAction()).resolves.toBe(original.token)
+    await expect(getAccessTokenForUserAction()).resolves.toBe('native-token')
+    expect(getAuthToken.mock.calls.every(([details]) => !details.interactive)).toBe(true)
+    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({ provider: 'chrome-profile', accountId: 'account-original' })
+  })
+
   it('keeps the chosen Chrome account across cold starts and renews on demand without web login', async () => {
     chooserLogin()
     signedInProfile()
@@ -259,23 +376,76 @@ describe('Google authorization state', () => {
     await expect(getGoogleAuthState()).resolves.toMatchObject({ accountSelection: 'google-chooser' })
   })
 
-  it('stops when the bound Chrome profile changes or signs out and respects explicit disconnect', async () => {
+  it('stays silent on a profile change and opens the official chooser on the same deliberate click', async () => {
     chooserLogin()
     signedInProfile()
     await connectGooglePhotos(true, 'chrome-profile')
     getAuthToken.mockClear()
     for (const id of ['different-account', '']) {
       chrome.identity.getProfileUserInfo = vi.fn().mockResolvedValue({ id, email: '' })
-      await expect(getAccessTokenForUserAction()).rejects.toThrow(/Chrome/)
       await expect(getGoogleAuthState()).resolves.toMatchObject({ authorized: false, hasSavedConnection: true })
+      vi.mocked(chrome.identity.launchWebAuthFlow).mockRejectedValueOnce(new Error('user cancelled'))
+      await expect(getAccessTokenForUserAction()).rejects.toMatchObject({ code: 'cancelled' })
+      expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({ provider: 'chrome-profile', accountId: 'primary-account' })
     }
     expect(getAuthToken).not.toHaveBeenCalled()
-    expect(chrome.identity.launchWebAuthFlow).not.toHaveBeenCalled()
+    expect(vi.mocked(chrome.identity.launchWebAuthFlow).mock.calls.map(([flow]) => flow.interactive)).toEqual([true, true])
     await disconnectGooglePhotos()
     expect(clearAllCachedAuthTokens).toHaveBeenCalledOnce()
     expect(localStorage).toEqual({ [AUTH_DISCONNECTED_STORAGE_KEY]: true })
     await expect(getGoogleAuthState()).resolves.toMatchObject({ authorized: false })
     expect(getAuthToken).not.toHaveBeenCalled()
+  })
+
+  it('opens Google on a click if a previously bound native client becomes unavailable', async () => {
+    chooserLogin()
+    signedInProfile('account-original')
+    await connectGooglePhotos(true, 'chrome-profile')
+    getAuthToken.mockRejectedValue(new Error('OAuth2 request failed: bad client id'))
+    await expect(getGoogleAuthState()).resolves.toMatchObject({ authorized: false })
+    expect(chrome.identity.launchWebAuthFlow).not.toHaveBeenCalled()
+    await expect(getAccessTokenForUserAction()).resolves.toBe('renewed-token')
+    expect(chrome.identity.launchWebAuthFlow).toHaveBeenCalledOnce()
+    const params = new URL(vi.mocked(chrome.identity.launchWebAuthFlow).mock.calls[0]![0].url).searchParams
+    expect(params.get('login_hint')).toBe('account-original')
+    expect(params.has('prompt')).toBe(false)
+  })
+
+  it('preserves the previous binding when Google signs a different user into the fallback', async () => {
+    chooserLogin()
+    signedInProfile('original-profile')
+    await connectGooglePhotos(true, 'chrome-profile')
+    signedInProfile('changed-profile')
+    await expect(getAccessTokenForUserAction()).rejects.toMatchObject({ code: 'expired' })
+    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({ provider: 'chrome-profile', accountId: 'original-profile' })
+  })
+
+  it('treats an empty native token as a request for consent on the current click', async () => {
+    signedInProfile()
+    getAuthToken.mockResolvedValueOnce({})
+    await expect(getAccessTokenForUserAction()).resolves.toBe('native-token')
+    expect(getAuthToken.mock.calls.map(([details]) => details.interactive)).toEqual([false, true])
+  })
+
+  it('grants one interactive repair for a 401 after a cached login and none for quota or generic 403', async () => {
+    chooserLogin()
+    const click = await authorizePickerClick()
+    for (const status of [403, 429, 503]) {
+      const error = new ApiError(status, 'API restriction')
+      await expect(click.recover(error)).rejects.toBe(error)
+    }
+    expect(chrome.identity.launchWebAuthFlow).not.toHaveBeenCalled()
+    await expect(click.recover(new ApiError(401, 'revoked'))).resolves.toMatchObject({ token: 'renewed-token' })
+    await expect(click.recover(new ApiError(401, 'still rejected'))).rejects.toThrow('still rejected')
+    expect(chrome.identity.launchWebAuthFlow).toHaveBeenCalledOnce()
+  })
+
+  it('does not prompt twice if the first step of the click already opened Google', async () => {
+    chooserLogin()
+    delete localStorage[WEB_OAUTH_STORAGE_KEY]
+    const click = await authorizePickerClick()
+    await expect(click.recover(new ApiError(401, 'rejected'))).rejects.toThrow('rejected')
+    expect(chrome.identity.launchWebAuthFlow).toHaveBeenCalledOnce()
   })
 
   it('uses the verified account hint on ordinary web reauthentication and rejects a different account', async () => {

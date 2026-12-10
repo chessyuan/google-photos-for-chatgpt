@@ -31,6 +31,7 @@ function manifestPlugin(clientId: string): Plugin {
         ],
         host_permissions: [
           'https://chatgpt.com/*',
+          'https://photos.google.com/*',
           'https://photospicker.googleapis.com/*',
           'https://oauth2.googleapis.com/*',
           'https://lh3.googleusercontent.com/*',

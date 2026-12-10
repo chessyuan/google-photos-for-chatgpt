@@ -4,7 +4,7 @@ import {
   PICKER_SCOPE,
   WEB_OAUTH_STORAGE_KEY,
 } from '../shared/constants'
-import { UserFacingError } from '../shared/errors'
+import { ApiError, UserFacingError } from '../shared/errors'
 import { message } from '../shared/i18n'
 import type { GoogleAuthState } from '../shared/types'
 import {
@@ -65,7 +65,7 @@ function sanitizeTechnicalDetail(error: unknown): string {
 export function classifyIdentityError(
   error: unknown,
   interactive: boolean,
-): Exclude<GoogleAuthErrorCode, 'configuration'> {
+): GoogleAuthErrorCode {
   const detail = sanitizeTechnicalDetail(error)
   if (/api is not supported on microsoft edge|identity\.getauthtoken.*not supported/i.test(detail)) {
     return 'unsupported'
@@ -76,9 +76,10 @@ export function classifyIdentityError(
   if (/cancel|closed|denied|not granted|user rejected|user did not approve/i.test(detail)) {
     return interactive ? 'cancelled' : 'required'
   }
-  if (/invalid[_ ]grant|expired|invalid token|token has been revoked/i.test(detail)) {
+  if (/invalid[_ ]grant|expired|invalid[_ ](?:token|credentials)|token has been revoked|unauthenticated/i.test(detail)) {
     return 'expired'
   }
+  if (/bad client id|invalid[_ ]client|unauthorized_client/i.test(detail)) return 'configuration'
   if (!interactive && /no token|not signed in|interaction|login[_ ]required|consent[_ ]required|account[_ ]selection[_ ]required/i.test(detail)) {
     return 'required'
   }
@@ -124,6 +125,7 @@ export interface GoogleAuthorization {
   grantedScopes: string[]
   accountEmail?: string
   accountKey?: string
+  hasRenewalHint?: boolean
   provider: 'chrome-profile' | 'google-chooser'
 }
 
@@ -201,28 +203,27 @@ function normalizeTokenResult(
   result: chrome.identity.GetAuthTokenResult | string,
   account?: ChromeProfileAccount,
 ): GoogleAuthorization {
-  const token = typeof result === 'string' ? result : result.token
+  const token = typeof result === 'string' ? result : result?.token
   if (!token) {
     throw new GoogleAuthError(
-      'failed',
-      publicMessage('failed'),
+      'required',
+      publicMessage('required'),
       'Chrome Identity returned no access token.',
     )
   }
   const grantedScopes =
     typeof result === 'string' ? undefined : result.grantedScopes
-  if (!grantedScopes?.includes(PICKER_SCOPE)) {
+  if (grantedScopes && !grantedScopes.includes(PICKER_SCOPE)) {
     throw new GoogleAuthError(
       'scope',
       publicMessage('scope'),
-      grantedScopes
-        ? 'Chrome Identity did not grant the required Picker scope.'
-        : 'Chrome Identity did not report granted scopes.',
+      'Chrome Identity did not grant the required Picker scope.',
     )
   }
   return {
     token,
-    grantedScopes: [...grantedScopes],
+    // Chrome can omit this field. Only the Picker API can establish access then.
+    grantedScopes: grantedScopes ? [...grantedScopes] : [],
     accountEmail: account?.email,
     accountKey: account?.id ? 'chrome:' + account.id : undefined,
     provider: 'chrome-profile',
@@ -301,13 +302,14 @@ async function updateCurrentWebAuthorization(
   expected: StoredWebAuthorization,
   generation: number,
   changes: Partial<StoredWebAuthorization>,
-): Promise<void> {
-  await withConnectionStorageLock(async () => {
-    if (generation !== authorizationGeneration) return
+): Promise<boolean> {
+  return withConnectionStorageLock(async () => {
+    if (generation !== authorizationGeneration) return false
     const current = await readConnectionCopy(chrome.storage.local) ?? await readConnectionCopy(chrome.storage.session)
     if (!current || isProfileBinding(current) || current.token !== expected.token || current.selectedAt !== expected.selectedAt ||
-      current.expiresAt !== expected.expiresAt || generation !== authorizationGeneration) return
+      current.expiresAt !== expected.expiresAt || generation !== authorizationGeneration) return false
     await storeConnection({ ...current, ...changes })
+    return generation === authorizationGeneration
   })
 }
 
@@ -367,10 +369,11 @@ function recoverAccountHint(stored: StoredWebAuthorization): Promise<void> {
   const existing = accountHintLookups.get(stored.token)
   if (existing) return existing
   const generation = authorizationGeneration
-  const lookup = readTokenAccountHint(stored.token).then(
-    (loginHint) => loginHint
-      ? updateCurrentWebAuthorization(stored, generation, { loginHint, renewalFailure: undefined })
-      : recordRenewalFailure(stored, generation, 'expired'),
+  const lookup = readTokenAccountHint(stored.token, stored.grantedScopes).then(
+    async (loginHint) => {
+      if (loginHint) await updateCurrentWebAuthorization(stored, generation, { loginHint, renewalFailure: undefined })
+      else await recordRenewalFailure(stored, generation, 'expired')
+    },
     (error: unknown) => recordRenewalFailure(stored, generation, asGoogleAuthError(error, false).code),
   ).catch(() => undefined).finally(() => { accountHintLookups.delete(stored.token) })
   accountHintLookups.set(stored.token, lookup)
@@ -380,7 +383,7 @@ function recoverAccountHint(stored: StoredWebAuthorization): Promise<void> {
 function renewWebAuthorization(stored: StoredWebAuthorization): Promise<GoogleAuthorization> {
   if (silentWebAuthorization) return silentWebAuthorization
   const generation = authorizationGeneration
-  const renewal = authorizeWithGoogleAccountChooser(false, stored).catch(async (error: unknown) => {
+  const renewal = authorizeWithGoogleAccountChooser('silent', stored).catch(async (error: unknown) => {
     const authError = asGoogleAuthError(error, false)
     await recordRenewalFailure(stored, generation, authError.code)
     throw authError
@@ -448,6 +451,7 @@ function normalizeWebAuthorization(
     token: stored.token,
     grantedScopes: [...stored.grantedScopes],
     accountKey: 'chooser:' + stored.selectedAt,
+    hasRenewalHint: Boolean(stored.loginHint),
     provider: 'google-chooser',
   }
 }
@@ -458,13 +462,18 @@ function oauthResponseParameters(url: URL): URLSearchParams {
   return url.searchParams
 }
 
-async function readTokenAccountHint(token: string): Promise<string | undefined> {
+async function readTokenAccountHint(token: string, scopes: string[]): Promise<string | undefined> {
+  const hasOpenId = scopes.includes('openid')
   let identity: { sub?: string; user_id?: string; aud?: string; audience?: string }
   try {
-    const info = await fetch(
-      'https://oauth2.googleapis.com/tokeninfo?' + new URLSearchParams({ access_token: token }),
-      { signal: AbortSignal.timeout(3000), cache: 'no-store' },
-    )
+    // UserInfo is CORS-enabled and receives only the token issued by Google's
+    // checked OAuth redirect. Pre-existing Photos-only grants use their original check.
+    const endpoint = hasOpenId ? 'https://openidconnect.googleapis.com/v1/userinfo' :
+      'https://oauth2.googleapis.com/tokeninfo?' + new URLSearchParams({ access_token: token })
+    const info = await fetch(endpoint, {
+      headers: hasOpenId ? { Authorization: 'Bearer ' + token } : undefined,
+      signal: AbortSignal.timeout(3000), cache: 'no-store', credentials: 'omit', redirect: 'error',
+    })
     if (info.status === 408 || info.status === 429 || info.status >= 500) {
       throw new GoogleAuthError('unavailable', publicMessage('unavailable'))
     }
@@ -473,14 +482,17 @@ async function readTokenAccountHint(token: string): Promise<string | undefined> 
   } catch {
     throw new GoogleAuthError('unavailable', publicMessage('unavailable'))
   }
-  if ((identity?.aud ?? identity?.audience) !== getWebOAuthClientId()) return undefined
-  return identity.sub ?? identity.user_id
+  if (!hasOpenId && (identity?.aud ?? identity?.audience) !== getWebOAuthClientId()) return undefined
+  const subject = hasOpenId ? identity?.sub : identity?.sub ?? identity?.user_id
+  return typeof subject === 'string' && subject.length > 0 && subject.length <= 255 ? subject : undefined
 }
 
 async function authorizeWithGoogleAccountChooser(
-  interactive = true,
+  mode: 'connect' | 'switch' | 'silent',
   previous?: StoredWebAuthorization,
+  expectedSubject = previous?.loginHint,
 ): Promise<GoogleAuthorization> {
+  const interactive = mode !== 'silent'
   const clientId = getWebOAuthClientId()
   if (!isGoogleAccountChooserConfigured()) {
     throw new GoogleAuthError(
@@ -497,11 +509,14 @@ async function authorizeWithGoogleAccountChooser(
   authorizationUrl.searchParams.set('client_id', clientId)
   authorizationUrl.searchParams.set('redirect_uri', redirectUri)
   authorizationUrl.searchParams.set('response_type', 'token')
-  authorizationUrl.searchParams.set('scope', PICKER_SCOPE)
+  // Preserve the scope set of already bound connections during silent renewals.
+  const webScope = previous?.loginHint && !previous.grantedScopes.includes('openid')
+    ? PICKER_SCOPE : PICKER_SCOPE + ' openid'
+  authorizationUrl.searchParams.set('scope', webScope)
   if (!interactive) authorizationUrl.searchParams.set('prompt', 'none')
-  else if (!previous?.loginHint) authorizationUrl.searchParams.set('prompt', 'select_account')
-  if (previous?.loginHint) {
-    authorizationUrl.searchParams.set('login_hint', previous.loginHint)
+  else if (mode === 'switch') authorizationUrl.searchParams.set('prompt', 'select_account')
+  if (expectedSubject) {
+    authorizationUrl.searchParams.set('login_hint', expectedSubject)
   }
   authorizationUrl.searchParams.set('include_granted_scopes', 'false')
   authorizationUrl.searchParams.set('state', state)
@@ -520,7 +535,8 @@ async function authorizeWithGoogleAccountChooser(
     throw asGoogleAuthError(error, interactive)
   }
   if (!redirectedTo) {
-    throw new GoogleAuthError('cancelled', publicMessage('cancelled'))
+    const code = interactive ? 'cancelled' : 'required'
+    throw new GoogleAuthError(code, publicMessage(code))
   }
 
   const resultUrl = new URL(redirectedTo)
@@ -564,10 +580,8 @@ async function authorizeWithGoogleAccountChooser(
   }
 
   const expiresAt = Date.now() + expiresIn * 1000
-  // No additional scopes are requested. Without a verified account binding,
-  // interactive authorization works but silent account selection is refused.
-  const loginHint = previous?.loginHint ? await readTokenAccountHint(token) : undefined
-  if ((!interactive || previous?.loginHint) && (!loginHint || loginHint !== previous?.loginHint)) {
+  const loginHint = expectedSubject ? await readTokenAccountHint(token, grantedScopes) : undefined
+  if ((!interactive || expectedSubject) && (!loginHint || loginHint !== expectedSubject)) {
     throw new GoogleAuthError('expired', publicMessage('expired'))
   }
   const stored: StoredWebAuthorization = {
@@ -586,7 +600,14 @@ async function authorizeWithGoogleAccountChooser(
     (!interactive && await explicitDisconnectRequested())) {
     throw new GoogleAuthError('required', publicMessage('required'))
   }
-  await writeConnection(stored, generation, interactive)
+  if (!interactive && previous) {
+    const updated = await updateCurrentWebAuthorization(previous, generation, {
+      ...stored, renewalFailure: undefined, nextRenewalAt: stored.nextRenewalAt,
+    })
+    if (!updated) throw new GoogleAuthError('required', publicMessage('required'))
+  } else {
+    await writeConnection(stored, generation, interactive)
+  }
   if (!loginHint) void recoverAccountHint(stored)
   return authorization
 }
@@ -622,12 +643,39 @@ async function requestGoogleAuthorization(
     const chooserConfigured = isGoogleAccountChooserConfigured()
     const saved = await readSavedConnection()
     checkGeneration(generation)
+    if (chooserConfigured && isProfileBinding(saved) && interactive &&
+      (await getChromeProfileAccount())?.id !== saved.accountId) {
+      checkGeneration(generation)
+      return await authorizeWithGoogleAccountChooser('connect', undefined, saved.accountId)
+    }
     if (chooserConfigured && !isProfileBinding(saved)) {
+      if (isChromeClientConfigured() && (interactive || (userAction && (!saved || saved.loginHint)))) {
+        const account = await getChromeProfileAccount()
+        checkGeneration(generation)
+        if (account && (!saved || saved.loginHint === account.id)) {
+          try {
+            return await bindChromeProfile(account.id, generation, interactive)
+          } catch (error) {
+            checkGeneration(generation)
+            // Keep a working web grant if native consent would be needed.
+            // A browser without a usable native client can still use web OAuth.
+            if ((interactive || !saved) && !nativeClientUnavailable(error)) throw error
+          }
+        }
+      }
       return interactive
-        ? await authorizeWithGoogleAccountChooser(true, saved?.loginHint ? saved : undefined)
+        ? await authorizeWithGoogleAccountChooser('connect', saved?.loginHint ? saved : undefined)
         : await getStoredWebAuthorization(saved, userAction)
     }
-    const authorization = await authorizeChromeProfile(interactive, generation, isProfileBinding(saved) ? saved.accountId : undefined)
+    let authorization: GoogleAuthorization
+    try {
+      authorization = await authorizeChromeProfile(interactive, generation, isProfileBinding(saved) ? saved.accountId : undefined)
+    } catch (error) {
+      if (!chooserConfigured || !nativeClientUnavailable(error)) throw error
+      if (!interactive) throw new GoogleAuthError('required', publicMessage('required'))
+      checkGeneration(generation)
+      return await authorizeWithGoogleAccountChooser('connect', undefined, isProfileBinding(saved) ? saved.accountId : undefined)
+    }
     if (interactive) await withConnectionStorageLock(async () => {
       checkGeneration(generation)
       await setExplicitDisconnect(false)
@@ -644,6 +692,7 @@ function checkGeneration(generation: number): void {
 
 async function authorizeChromeProfile(interactive: boolean, generation: number, accountId?: string): Promise<GoogleAuthorization> {
   try {
+    if (typeof chrome.identity.getAuthToken !== 'function') throw new GoogleAuthError('unsupported', publicMessage('unsupported'))
     const account = accountId === undefined ? await getChromeProfileAccount() : await requireChromeProfile(accountId)
     checkGeneration(generation)
     const details: chrome.identity.TokenDetails = {
@@ -663,6 +712,16 @@ async function authorizeChromeProfile(interactive: boolean, generation: number, 
   } catch (error) {
     throw asGoogleAuthError(error, interactive)
   }
+}
+
+function nativeClientUnavailable(error: unknown): boolean {
+  return error instanceof GoogleAuthError && (error.code === 'unsupported' || error.code === 'configuration')
+}
+
+async function bindChromeProfile(id: string, generation: number, interactive: boolean): Promise<GoogleAuthorization> {
+  const authorization = await authorizeChromeProfile(interactive, generation, id)
+  await writeConnection({ provider: 'chrome-profile', accountId: id }, generation, true)
+  return authorization
 }
 
 function startInteractive(operation: (generation: number) => Promise<GoogleAuthorization>): Promise<GoogleAuthorization> {
@@ -689,20 +748,61 @@ export async function getAccessToken(interactive: boolean): Promise<string> {
   return (await getGoogleAuthorization(interactive)).token
 }
 
-export async function getAuthorizationForUserAction(): Promise<
-  GoogleAuthorization
-> {
-  if (interactiveAuthorization) return interactiveAuthorization
+// Settings can exercise the expiry path now. Evicting one Chrome cache entry
+// leaves the Google grant intact. A failed web renewal preserves the old token.
+export async function checkSilentRenewal(first: GoogleAuthorization): Promise<GoogleAuthorization> {
   const generation = authorizationGeneration
-  try {
-    return await requestGoogleAuthorization(false, true)
-  } catch (error) {
-    const authError = asGoogleAuthError(error, false)
-    if (!needsUserAuthorization(authError)) throw authError
-    if (interactiveAuthorization) return interactiveAuthorization
-    if (generation !== authorizationGeneration) throw authError
+  if (interactiveAuthorization || await explicitDisconnectRequested()) throw new GoogleAuthError('required', publicMessage('required'))
+  if (first.provider === 'chrome-profile') {
+    checkGeneration(generation)
+    await chrome.identity.removeCachedAuthToken({ token: first.token })
+    checkGeneration(generation)
+    return getGoogleAuthorization(false)
   }
-  return getGoogleAuthorization(true)
+  let saved = await readStoredWebAuthorization()
+  if (saved && !saved.loginHint) {
+    await recoverAccountHint(saved)
+    saved = await readStoredWebAuthorization()
+  }
+  checkGeneration(generation)
+  if (!saved || first.accountKey !== 'chooser:' + saved.selectedAt) {
+    throw new GoogleAuthError('required', message('accountChangeInProgress'))
+  }
+  return saved.loginHint ? renewWebAuthorization(saved) : normalizeWebAuthorization(saved)
+}
+
+// One click can encounter a revoked grant either in local identity or at the
+// first Picker API request. Give both stages one shared interactive attempt.
+export async function authorizePickerClick() {
+  const generation = authorizationGeneration
+  let prompted = false
+  const recover = async (error: unknown): Promise<GoogleAuthorization> => {
+    const refusedToken = error instanceof ApiError &&
+      (error.status === 401 || (error.status === 403 && error.reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT'))
+    if (prompted || !(refusedToken || needsUserAuthorization(error))) throw error
+    prompted = true
+    if (interactiveAuthorization) return interactiveAuthorization
+    checkGeneration(generation)
+    if (refusedToken && error.status === 403) await invalidateRejectedToken(authorization.token, generation)
+    checkGeneration(generation)
+    return getGoogleAuthorization(true)
+  }
+  let authorization: GoogleAuthorization
+  if (interactiveAuthorization) {
+    prompted = true
+    authorization = await interactiveAuthorization
+    return { authorization, recover }
+  }
+  try {
+    authorization = await requestGoogleAuthorization(false, true)
+  } catch (error) {
+    authorization = await recover(asGoogleAuthError(error, false))
+  }
+  return { authorization, recover }
+}
+
+export async function getAuthorizationForUserAction(): Promise<GoogleAuthorization> {
+  return (await authorizePickerClick()).authorization
 }
 
 export async function getAccessTokenForUserAction(): Promise<string> {
@@ -717,11 +817,7 @@ export async function clearAccessToken(token: string): Promise<void> {
   await chrome.identity.removeCachedAuthToken({ token })
 }
 
-async function refreshAccessToken(
-  staleToken: string,
-  interactive: boolean,
-  generation: number,
-): Promise<string> {
+async function invalidateRejectedToken(staleToken: string, generation: number): Promise<void> {
   checkGeneration(generation)
   const chooserConfigured = isGoogleAccountChooserConfigured()
   const stored = chooserConfigured ? await readSavedConnection() : undefined
@@ -733,6 +829,10 @@ async function refreshAccessToken(
   } else {
     await chrome.identity.removeCachedAuthToken({ token: staleToken })
   }
+}
+
+async function refreshAccessToken(staleToken: string, interactive: boolean, generation: number): Promise<string> {
+  await invalidateRejectedToken(staleToken, generation)
   checkGeneration(generation)
   return interactive ? getAccessTokenForUserAction() : getAccessToken(false)
 }
@@ -746,18 +846,15 @@ export async function connectGooglePhotos(force = false, provider?: 'chrome-prof
     if (provider === 'chrome-profile') {
       if (!isChromeClientConfigured()) throw new GoogleAuthError('configuration', publicMessage('configuration'))
       const { id } = await requireChromeProfile()
-      let authorization: GoogleAuthorization
       try {
-        authorization = await authorizeChromeProfile(false, generation, id)
+        return await bindChromeProfile(id, generation, false)
       } catch (error) {
         if (!needsUserAuthorization(error)) throw error
         checkGeneration(generation)
-        authorization = await authorizeChromeProfile(true, generation, id)
+        return bindChromeProfile(id, generation, true)
       }
-      await writeConnection({ provider, accountId: id }, generation, true)
-      return authorization
     }
-    if (isGoogleAccountChooserConfigured()) return authorizeWithGoogleAccountChooser()
+    if (isGoogleAccountChooserConfigured()) return authorizeWithGoogleAccountChooser('switch')
     await chrome.identity.clearAllCachedAuthTokens()
     checkGeneration(generation)
     return requestGoogleAuthorization(true)
@@ -948,6 +1045,7 @@ export async function createAuthorizedFetchSession(
     if (response.status !== 401) return response
     const replacement = await refreshToken(requestToken)
     response = await run(replacement)
+    if (response.status === 401) await invalidateRejectedToken(replacement, generation)
     return response
   }
 }

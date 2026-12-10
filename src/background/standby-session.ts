@@ -3,9 +3,17 @@ import type {
   PickingSession,
   StandbyPickerSession,
 } from '../shared/types'
-import { appendAutoclose } from './picker-api'
 
 let standbyStorageQueue: Promise<void> = Promise.resolve()
+// Speculative launch links are for a recent page visit. Leave time for the
+// Google document to load even when its API access deadline is still future.
+const maximumStandbyAgeMs = 5 * 60_000
+const minimumLaunchTimeMs = 30_000
+
+export function standbyCanLaunch(session: StandbyPickerSession, now = Date.now()): boolean {
+  const age = now - session.createdAt
+  return age >= 0 && age < maximumStandbyAgeMs && Date.parse(session.expireTime) > now + minimumLaunchTimeMs
+}
 
 export type StandbyMissReason =
   | 'no session'
@@ -37,7 +45,7 @@ export function standbyFromPickingSession(
 ): StandbyPickerSession {
   return {
     sessionId: session.id,
-    pickerUri: appendAutoclose(session.pickerUri),
+    pickerUri: session.pickerUri,
     expireTime: session.expireTime,
     pollingConfig: session.pollingConfig,
     createdAt,
@@ -57,8 +65,7 @@ export function getStandbyMissReason(
   if (session.maxItemCount !== maxItemCount) {
     return 'max item count mismatch'
   }
-  const expireAt = Date.parse(session.expireTime)
-  if (!Number.isFinite(expireAt) || expireAt <= now) return 'expired'
+  if (!standbyCanLaunch(session, now)) return 'expired'
   return undefined
 }
 
@@ -120,9 +127,10 @@ export async function consumeStandbySession(
     if (!session || missReason) {
       return { missReason, storageReadMilliseconds }
     }
-    const consumed = { ...session, used: true }
-    await writeStandbySession(consumed)
-    return { standby: consumed, storageReadMilliseconds }
+    // Transfer exclusive ownership to the foreground. A wake/expiry handler
+    // can now replace the standby without seeing or deleting the claimed ID.
+    await removeStandbySession()
+    return { standby: { ...session, used: true }, storageReadMilliseconds }
   })
 }
 

@@ -4,6 +4,39 @@ All notable changes to Google Photos for ChatGPT are documented here. Versions f
 
 Google Photos for ChatGPT 的重要变化记录在此，版本号遵循语义化版本。
 
+## [1.3.5] - 2026-12-10
+
+- After an idle period, the first click requests a fresh Picker link. For recent standby sessions the extension checks Google's status before opening the window. Background prewarming can no longer delete a session claimed by a click.
+- 闲置后首次点击会获取新的选图链接。近期预备的会话在打开窗口前向 Google 核验，后台预热与点击同时发生时也能保留正在打开的会话。
+
+## [1.3.4] - 2026-12-10
+
+- The Picker opens in its own standard Chrome window. Once Google confirms the selection, the extension can retire the active Picker tab without a Leave dialog and verify that the window closed. Any other tabs you opened are preserved.
+- 选片在独立的 Chrome 普通窗口中打开。Google 确认选择后，扩展会关闭选片页，核实窗口消失，照片回到原聊天草稿。若你在选片窗口里另开了其他标签，这些标签会保留。
+
+## [1.3.3] - 2026-12-10
+
+- The extension opens Google's official auto-closing Picker link. If Google shows the Done page, the extension identifies its own redirected session tab, retires it and verifies that its popup closed. Selected files return to the original chat.
+- 选片使用 Google 官方自动关闭链接。若相册仍停在“完成”页，扩展会识别本次选片跳转后的会话，关闭对应弹窗并核实关闭结果。所选文件回到原聊天。
+
+## [1.3.2] - 2026-12-10
+
+- Ordinary reconnection uses the previously verified Google account. Only **Choose another Google account** explicitly requests the chooser. Web accounts can use the `openid` identifier for silent renewal. Chrome-managed accounts can proceed when Chrome omits its optional scope list.
+- **Check authorization reuse** in settings tests silent token renewal directly against Google Photos using an empty session.
+
+- 普通重连沿用已核实的账号，主动切换账号时才明确要求 Google 弹出选择器。网页账号可通过 `openid` 标识静默续期。Chrome 省略权限列表时，扩展会用相册 API 核实访问权限。
+- 设置页新增**检查授权复用**，用一个空会话验证 Google 相册是否接受静默续期取得的令牌。
+
+## [1.3.1] - 2026-12-10
+
+- A first connection uses the signed-in Chrome profile when available. Existing web connections can move silently to an already authorized, verified matching profile. A Picker click can open Google consent after a rejected token and continue the same selection.
+- After Google confirms the selection, the extension returns to the chat and closes the completed Picker tab. It checks the session URL before retiring the page. Long polling intervals survive a sleeping extension worker.
+
+- 首次连接优先使用当前 Chrome 账号。已有网页授权与 Chrome 账号匹配且已有所需权限时，点击选片会自动改用 Chrome 续期。令牌被拒绝时，同一次点击会打开 Google 授权，完成后继续选片。
+- Google 确认选片后，扩展返回聊天，核对会话地址并关闭已完成的选片标签页。较长的轮询间隔可以跨后台休眠恢复。
+
+升级已有安装时，将安装包解压到原目录，在 `chrome://extensions` 点击**重新加载**。Chrome 如要求确认新增的 `photos.google.com` 站点访问，请确认后继续。该权限用于核对待关闭的选片页。
+
 ## [1.3.0] - 2026-11-30 · Release / 正式版
 
 - Choose **Use current Chrome account (automatic renewal)** in **Connection and privacy** to let Chrome manage tokens for the selected profile. Existing connections keep their account and sign-in method on upgrade.

@@ -47,7 +47,7 @@ OAuth Client ID 和 manifest 公钥是客户端公开标识，不是密码。真
    - 维护者拥有并可验证的主页、隐私政策和条款域名；
    - 开发者联系邮箱。
 5. 在 Google Search Console 验证所有生产 OAuth 页面使用的域名。
-6. 在 **Data Access** 中只声明 `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`，并移除本应用不使用的旧 Photos Library scope。
+6. 在 **Data Access** 中声明选片使用的 `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` 和网页账号标识使用的 `openid`。
 7. 记录控制台对该 scope 显示的真实分类，不根据博客或源码推测。
 8. 在 **Clients** 中核对 Chrome Extension Client 对应的项目 ID 恰好是 `igacbcmbkglkglkindhcpmagafnboolj`。
 9. 在 Chrome Web Store Developer Dashboard 核对存在相同 Extension ID 的项目。
@@ -82,7 +82,7 @@ https://www.googleapis.com/auth/photospicker.mediaitems.readonly
 3. 打开 `https://chatgpt.com/` 并进入一个对话。
 4. 点击 ChatGPT 输入框左侧的四色 Google Photos 图标。
 5. 第一次使用时完成 Google 官方账号选择和 OAuth 授权。
-6. 确认 consent screen 显示 **Google Photos for ChatGPT**，且只请求 Picker read-only 权限。
+6. 确认授权页显示 **Google Photos for ChatGPT**。相册权限为 Picker 只读，网页授权还可能请求用于续期的 `openid`。
 7. 确认首次授权后自动继续打开 Picker，不需要第二次点击扩展。
 8. 选择一张或多张非敏感测试照片并点击“完成”。
 9. 确认 Picker 关闭，照片进入 ChatGPT 附件区域。
@@ -96,7 +96,7 @@ https://www.googleapis.com/auth/photospicker.mediaitems.readonly
 
 - 展示项目主页、隐私政策、条款和支持入口；
 - 展示扩展详情页中的名称和固定 ID；
-- 展示未连接状态、Google 官方账号选择、完整 consent screen 与唯一 scope；
+- 展示未连接状态、Google 官方账号选择和完整授权页，记录实际请求的权限。
 - 选择两张非敏感测试照片，点击完成，并展示两张照片进入 ChatGPT；
 - 展示第二次打开不重复授权；
 - 展示选择其他账号和断开连接；

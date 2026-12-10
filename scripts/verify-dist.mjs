@@ -15,6 +15,7 @@ const required = [
   'background.js',
   'content.js',
   'popup.html',
+  'picker-finished.html',
   'options.html',
   'test.html',
   '_locales/en/messages.json',
@@ -139,7 +140,14 @@ if (!background.includes('select_account')) {
     'Production background does not contain the Google account chooser prompt.',
   )
 }
-if (/\.tabs\.create\(/.test(background)) {
+// A completed Picker can open one local finishing page inside its own window.
+// All other background tabs.create calls, including warmup, remain forbidden.
+const finishUrl = /function\s+([\w$]+)\(([\w$]+)\)\s*\{\s*return\s+chrome\.runtime\.getURL\(([\x22'\x60])picker-finished\.html\3\)\s*\+\s*([\x22'\x60])#\4\s*\+\s*encodeURIComponent\(\2\.id\)\s*;?\s*\}/.exec(background)?.[1]
+const withoutFinishingTabs = background.replace(
+  /\.tabs\.create\(\{\s*windowId:\s*[\w$]+,\s*active:\s*(?:true|!0),\s*url:\s*([\w$]+)\([\w$]+\)\s*\}\)/g,
+  (call, urlFactory) => urlFactory === finishUrl ? '' : call,
+)
+if (/\.tabs\.create\(/.test(withoutFinishingTabs)) {
   throw new Error('Production background must not preload Picker in the main tab strip.')
 }
 if (/state\s*:\s*["']minimized["']/.test(background)) {

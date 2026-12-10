@@ -63,7 +63,7 @@ The helper writes only public client IDs to ignored `.env.local`. Never copy the
 ## Authorization architecture
 
 - With a Web OAuth client, an ordinary connect first tries the saved account. Explicit account selection and sign-in when required share one interactive chooser. A one-shot alarm restores or renews authorization through a bounded `prompt=none` flow for the verified account, including when all ChatGPT tabs are closed.
-- In a dual-client build, the options page can bind the current Chrome profile. Trusted local storage and its session copy then contain the provider and account ID. Chrome handles token caching and expiration. A web connection saved by a previous version continues to use the chooser until the user changes modes. Profile-only development builds also support `getAuthToken`.
+- In a dual-client build, a first Picker click prefers the signed-in Chrome profile. A saved web connection can migrate when its verified subject matches the primary profile. Chrome manages token expiry. Trusted extension storage retains the provider and bound account ID. Settings also support explicit provider selection.
 - A 401 invalidates the rejected token. Chooser mode can renew after expiry when Google confirms the same account. Transient network failures use persisted backoff. An explicit sign-in or consent request from Google waits for user interaction.
 - Disconnect clears local provider state, revokes the chooser token through Google's endpoint when available, and stores a non-sensitive disconnect preference.
 
@@ -76,7 +76,7 @@ Changes must preserve:
 - atomic session consumption;
 - server-provided expiration and polling settings;
 - MV3 alarm refresh;
-- minimized Picker-page preload;
+- silent preparation of Picker API sessions, with the selection window opened on click;
 - OAuth/API fallback;
 - ChatGPT SPA handling and attachment injection;
 - cancellation and session cleanup.
@@ -92,3 +92,5 @@ An Edge-capable release requires a separately designed PKCE-capable public-clien
 ## Diagnostics
 
 The popup contains Phase 1 and Phase 2 developer diagnostics. `PERFORMANCE.md` documents the measured paths and the limits of automated private-photo testing.
+
+After building the extension, run `npm run test:browser-picker-idle` for the idle regression. It uses an isolated Chrome profile, a simulated Google service and a synthetic attachment. It leaves a chat in the background for 310 seconds, then verifies the first click, the attachment and the original draft. A separate case ages a stored session by eight hours and stops the Chrome extension worker before the next click. For twenty consecutive selections alternating between a missing session and a worker restart, run `npm run test:browser-picker-idle -- --repeat`.

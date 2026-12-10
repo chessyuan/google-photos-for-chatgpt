@@ -1,28 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DownloadPortMessage, PickerJob, PickedMediaItem, RuntimeRequest, RuntimeResponse, StandbyPickerSession } from './shared/types'
 import { AUTH_RENEWAL_ALARM, JOB_STORAGE_KEY, STANDBY_SESSION_STORAGE_KEY } from './shared/constants'
-import type * as PickerApiModule from './background/picker-api'
 
 const api = vi.hoisted(() => ({
   getSession: vi.fn(), listAllMediaItems: vi.fn(), deleteSession: vi.fn(), createSession: vi.fn(),
 }))
-const auth = vi.hoisted(() => ({ prepareGoogleAuthorization: vi.fn() }))
-vi.mock('./background/picker-api', async (original) => ({
-  ...await original<typeof PickerApiModule>(),
-  PickerApi: class {
-    getSession = api.getSession
-    listAllMediaItems = api.listAllMediaItems
-    deleteSession = api.deleteSession
-    createSession = api.createSession
-  },
+const auth = vi.hoisted(() => ({
+  prepareGoogleAuthorization: vi.fn(), authorizePickerClick: vi.fn(), recover: vi.fn(), checkSilentRenewal: vi.fn(),
 }))
 vi.mock('./background/google-auth', () => ({
   authorizedFetch: vi.fn(),
   connectGooglePhotos: vi.fn(), disconnectGooglePhotos: vi.fn(),
   createAuthorizedFetchSession: vi.fn(async () => async () => new Response(new Uint8Array([1, 2, 3]))),
   getGoogleAuthorization: vi.fn(async () => { throw new Error('not connected') }),
-  requireChromeProfile: vi.fn(),
-  getAccessTokenForUserAction: vi.fn(async () => 'test-token'),
+  authorizePickerClick: auth.authorizePickerClick,
+  checkSilentRenewal: auth.checkSilentRenewal,
   getGoogleAuthState: vi.fn(), getManifestClientId: vi.fn(), isOAuthConfigured: vi.fn(),
   prepareGoogleAuthorization: auth.prepareGoogleAuthorization,
 }))
@@ -57,14 +49,24 @@ describe('background lifecycle integration', () => {
   let alarmFired: ReturnType<typeof event<(alarm: { name: string }) => void>>
   let sendMessage: ReturnType<typeof vi.fn>
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetModules()
     vi.clearAllMocks()
     vi.useFakeTimers()
+    const { PickerApi } = await import('./background/picker-api')
+    for (const method of ['getSession', 'createSession', 'listAllMediaItems', 'deleteSession'] as const) {
+      api[method].mockReset()
+      vi.spyOn(PickerApi.prototype, method).mockImplementation(api[method])
+    }
     api.deleteSession.mockResolvedValue(undefined)
+    auth.authorizePickerClick.mockResolvedValue({ authorization: { token: 'test-token' }, recover: auth.recover })
+    auth.recover.mockImplementation(async (error: unknown) => { throw error })
     auth.prepareGoogleAuthorization.mockResolvedValue(undefined)
     api.listAllMediaItems.mockResolvedValue(job().mediaItems)
-    api.getSession.mockResolvedValue({ mediaItemsSet: false, expireTime: job().expireTime, pollingConfig: job().pollingConfig })
+    api.getSession.mockImplementation(async (id: string) => ({
+      id, pickerUri: 'https://photos.google.com/picker/' + id,
+      mediaItemsSet: false, expireTime: job().expireTime, pollingConfig: job().pollingConfig,
+    }))
   })
   afterEach(async () => {
     const store = await import('./background/job-store')
@@ -90,7 +92,7 @@ describe('background lifecycle integration', () => {
       ...(standby ? { [STANDBY_SESSION_STORAGE_KEY]: standby } : {}),
     }
     vi.stubGlobal('chrome', {
-      runtime: { onMessage: runtimeMessage, onConnect: connect, onInstalled: event(), onStartup: event(), sendMessage, getURL: () => 'chrome-extension://test/' },
+      runtime: { onMessage: runtimeMessage, onConnect: connect, onInstalled: event(), onStartup: event(), sendMessage, getURL: (path: string) => 'chrome-extension://test/' + path },
       storage: { session: {
         get: vi.fn(async (key: string) => ({ [key]: stored[key] })),
         set: vi.fn(async (values: Record<string, unknown>) => { Object.assign(stored, structuredClone(values)) }),
@@ -99,7 +101,7 @@ describe('background lifecycle integration', () => {
       tabs: {
         query: vi.fn().mockResolvedValue([]),
         get: vi.fn(async (id: number) => ({ id, url: 'https://chatgpt.com/', active: true, windowId: 1 })),
-        sendMessage, update: vi.fn(), remove: vi.fn(), onRemoved: event(), onUpdated: event(),
+        sendMessage, update: vi.fn(), remove: vi.fn(), onRemoved: event(), onUpdated: event(), onReplaced: event(),
       },
       windows: { get: vi.fn(async () => ({ focused: true })), remove: vi.fn(), update: vi.fn(), create: vi.fn(), onRemoved: windowRemoved, WINDOW_ID_NONE: -1 },
       alarms: {
@@ -113,11 +115,44 @@ describe('background lifecycle integration', () => {
     return import('./background/job-store')
   }
 
-  function request(value: RuntimeRequest) {
+  function request(value: RuntimeRequest, url = 'https://chatgpt.com/') {
     return new Promise<RuntimeResponse>((resolve) => {
-      runtimeMessage.listeners[0]!(value, { tab: { id: 1 } as chrome.tabs.Tab, url: 'https://chatgpt.com/' }, resolve)
+      runtimeMessage.listeners[0]!(value, { tab: { id: 1 } as chrome.tabs.Tab, url }, resolve)
     })
   }
+
+  it('checks account reuse only from settings, with two silent lookups and cleanup of the empty session', async () => {
+    await start(job('complete'))
+    const silent = vi.mocked((await import('./background/google-auth')).getGoogleAuthorization)
+    const grant = { provider: 'chrome-profile' as const, token: 'fixture', grantedScopes: [], accountKey: 'primary' }
+    silent.mockClear().mockResolvedValueOnce(grant)
+    auth.checkSilentRenewal.mockResolvedValueOnce({ ...grant, token: 'renewed' })
+    const check = { type: 'CHECK_AUTH_REUSE' } as const
+    expect((await request(check)).ok).toBe(false)
+    expect(silent).not.toHaveBeenCalled()
+    api.createSession.mockResolvedValueOnce({ id: 'empty-session' })
+    api.getSession.mockResolvedValueOnce({ id: 'empty-session' })
+    const options = chrome.runtime.getURL('options.html')
+    const results = await Promise.all([request(check, options), request(check, options)])
+    expect(results).toEqual(Array(2).fill({ ok: true, verifiedProvider: 'chrome-profile', webAccountUnbound: false }))
+    expect(silent.mock.calls).toEqual([[false]])
+    expect(auth.checkSilentRenewal).toHaveBeenCalledExactlyOnceWith(grant)
+    expect(api.createSession).toHaveBeenCalledWith(1, false)
+    expect(api.deleteSession).toHaveBeenCalledExactlyOnceWith('empty-session')
+    expect(api.listAllMediaItems).not.toHaveBeenCalled()
+    expect(chrome.windows.create).not.toHaveBeenCalled()
+  })
+
+  it('cleans the test session and reports failure when Google does not confirm the created session', async () => {
+    await start(job('complete'))
+    const grant = { provider: 'google-chooser' as const, token: 'fixture', grantedScopes: [], accountKey: 'selected' }
+    vi.mocked((await import('./background/google-auth')).getGoogleAuthorization).mockResolvedValueOnce(grant)
+    auth.checkSilentRenewal.mockResolvedValueOnce({ ...grant, token: 'renewed' })
+    api.createSession.mockResolvedValueOnce({ id: 'empty-session' })
+    api.getSession.mockResolvedValueOnce({ id: 'unexpected-session' })
+    expect((await request({ type: 'CHECK_AUTH_REUSE' }, chrome.runtime.getURL('options.html'))).ok).toBe(false)
+    expect(api.deleteSession).toHaveBeenCalledExactlyOnceWith('empty-session')
+  })
 
   it('does not revive a cancelled job when an in-flight poll completes', async () => {
     let finishPoll!: (value: unknown) => void
@@ -147,6 +182,28 @@ describe('background lifecycle integration', () => {
     expect((await store.getJob('job'))?.status).toBe('ready')
     expect(api.getSession.mock.calls).toEqual([['session'], ['session']])
     expect(api.listAllMediaItems).toHaveBeenCalledOnce()
+  })
+
+  it('restores an overdue long poll after the worker sleeps and completes it just once', async () => {
+    const record = job()
+    record.pollingConfig = { pollInterval: '90s', timeoutIn: '300s' }
+    record.nextPollAt = Date.now() - 10
+    api.getSession.mockResolvedValueOnce({ mediaItemsSet: true })
+    const store = await start(record)
+    alarmFired.listeners[0]!({ name: 'gpfcPickerPoll:job' })
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await store.getJob('job'))?.status).toBe('ready')
+    expect(api.getSession).toHaveBeenCalledOnce()
+    expect(api.listAllMediaItems).toHaveBeenCalledOnce()
+  })
+
+  it('persists the next wake when the server recommends a long polling interval', async () => {
+    const record = job()
+    record.pollingConfig = { pollInterval: '90s', timeoutIn: '300s' }
+    const store = await start(record)
+    expect((await store.getJob('job'))?.nextPollAt).toBe(Date.now() + 90_000)
+    expect(chrome.alarms.create).toHaveBeenCalledWith('gpfcPickerPoll:job', { when: Date.now() + 90_000 })
+    expect(api.getSession).not.toHaveBeenCalled()
   })
 
   it('stops retrying an offline Picker after two retries', async () => {
@@ -214,6 +271,39 @@ describe('background lifecycle integration', () => {
     } })
     expect((await store.getJob('job'))?.status).toBe('complete')
     expect(api.deleteSession).toHaveBeenCalledWith('session')
+  })
+
+  it('keeps the completed popup for a later retry and releases its record only after Chrome closes it', async () => {
+    const store = await start(job('complete'))
+    const completed = (await store.getJob('job'))!
+    Object.assign(completed, {
+      sessionId: undefined, pickerUri: 'https://photos.google.com/picker/p/opaque/autoclose',
+      pickerDocumentId: 'known-document', pickerCloseUntil: Date.now() + 120000,
+      pickerPresentation: 'popup-window', pickerTabId: 2, pickerWindowId: 4,
+    })
+    await store.putJob(completed)
+    const tab = { id: 2, windowId: 4, status: 'complete', url: 'https://photos.google.com/integration/picker/session/known-document?obfsgid=fixture' } as chrome.tabs.Tab
+    let remains = true
+    vi.mocked(chrome.tabs.get).mockImplementation(async () => {
+      if (!remains) throw Error('No tab with id: 2.')
+      return tab
+    })
+    const discard = vi.fn().mockRejectedValue(new Error('Tab cannot currently be discarded'))
+    chrome.tabs.discard = discard
+    const alarm = { name: 'gpfcPickerClose:job' }
+    alarmFired.listeners[0]!(alarm)
+    await vi.advanceTimersByTimeAsync(2400)
+    expect((await store.getJob('job'))?.pickerTabId).toBe(2)
+    expect(chrome.alarms.create).toHaveBeenCalledWith(alarm.name, { when: expect.any(Number) })
+    discard.mockResolvedValue({ ...tab, discarded: true })
+    vi.mocked(chrome.tabs.remove).mockImplementation(async () => { remains = false })
+    vi.mocked(chrome.windows.get).mockRejectedValue(new Error('No window with id: 4.'))
+    alarmFired.listeners[0]!(alarm)
+    await flush()
+    expect(chrome.tabs.remove).toHaveBeenCalledWith(2)
+    expect((await store.getJob('job'))?.pickerCloseUntil).toBeUndefined()
+    expect((await store.getJob('job'))?.pickerTabId).toBeUndefined()
+    expect(api.listAllMediaItems).not.toHaveBeenCalled()
   })
 
   it('requires checking attachments after a restart during handoff', async () => {
@@ -415,7 +505,7 @@ describe('background lifecycle integration', () => {
       await request({ type: 'WARM_PICKER' })
       expect(account.getGoogleAuthorization).not.toHaveBeenCalled()
       await expect(request({ type: 'START_PICKER' })).resolves.toMatchObject({ ok: false })
-      expect(account.getAccessTokenForUserAction).not.toHaveBeenCalled()
+      expect(account.authorizePickerClick).not.toHaveBeenCalled()
     } finally {
       finishCleanup()
       await disconnecting
@@ -451,6 +541,95 @@ describe('background lifecycle integration', () => {
     }
   })
 
+  const preparedSession = (): StandbyPickerSession => ({
+    sessionId: 'prepared', pickerUri: 'https://photos.google.com/picker/prepared',
+    createdAt: Date.now(), expireTime: new Date(Date.now() + 86400_000).toISOString(),
+    used: false, ready: false, maxItemCount: 50,
+  })
+
+  const freshSession = () => ({
+    id: 'fresh', pickerUri: 'https://photos.google.com/picker/fresh',
+    expireTime: new Date(Date.now() + 3600_000).toISOString(), mediaItemsSet: false,
+  })
+
+  it('opens a new session when sleep expires a still-open Picker before its timer fires', async () => {
+    const previous = job()
+    previous.pickerUri = 'https://photos.google.com/picker/session/autoclose'
+    previous.expireTime = new Date(Date.now() + 60_000).toISOString()
+    const store = await start(previous)
+    vi.setSystemTime(Date.now() + 8 * 3600_000)
+    vi.mocked(chrome.tabs.get).mockImplementation(async (id: number) =>
+      ({ id, url: id === 2 ? previous.pickerUri : 'https://chatgpt.com/', windowId: id, active: true }) as chrome.tabs.Tab)
+    api.createSession.mockResolvedValueOnce(freshSession())
+    vi.mocked(chrome.windows.create).mockResolvedValue({ id: 3, tabs: [{ id: 3 }] } as unknown as void)
+    const reply = await request({ type: 'START_PICKER' })
+    expect(reply).toMatchObject({ ok: true, pickerOpened: true, pickerMode: 'fallback' })
+    await flush()
+    expect(chrome.tabs.remove).toHaveBeenCalledWith(2)
+    expect((await store.getJob(previous.id))?.sessionState).toBe('EXPIRED')
+  })
+
+  it.each(['NOT_FOUND', 'PERMISSION_DENIED', 'completed'] as const)(
+    'replaces a locally fresh standby before opening when Google reports %s', async reason => {
+      const prepared = preparedSession()
+      await start(job('complete'), prepared)
+      const { ApiError } = await import('./shared/errors')
+      if (reason === 'completed') api.getSession.mockResolvedValueOnce({ mediaItemsSet: true })
+      else api.getSession.mockRejectedValueOnce(new ApiError(reason === 'NOT_FOUND' ? 404 : 403, reason, reason))
+      api.createSession.mockResolvedValueOnce(freshSession())
+      vi.mocked(chrome.windows.create).mockResolvedValue({ id: 3, tabs: [{ id: 3 }] } as unknown as void)
+      await expect(request({ type: 'START_PICKER' })).resolves.toMatchObject({ ok: true, pickerOpened: true })
+      expect(chrome.windows.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        url: 'https://photos.google.com/picker/fresh/autoclose',
+      }))
+      expect(api.listAllMediaItems).not.toHaveBeenCalled()
+      expect(auth.recover).not.toHaveBeenCalled()
+    })
+
+  it.each(['overnight', 'about to expire', 'expired during authorization'] as const)(
+    'opens only a fresh URL on the first click when a standby is %s', async scenario => {
+      const prepared = preparedSession()
+      if (scenario === 'overnight') prepared.createdAt -= 8 * 3600_000
+      else prepared.expireTime = new Date(Date.now() + (scenario === 'about to expire' ? 1000 : 90_000)).toISOString()
+      await start(job('complete'), prepared)
+      if (scenario === 'expired during authorization') {
+        auth.authorizePickerClick.mockImplementationOnce(async () => {
+          vi.setSystemTime(Date.now() + 120_000)
+          return { authorization: { token: 'test-token' }, recover: auth.recover }
+        })
+      }
+      vi.mocked(chrome.windows.create).mockResolvedValue({ id: 3, tabs: [{ id: 3 }] } as unknown as void)
+      api.createSession.mockResolvedValueOnce(freshSession())
+      await expect(request({ type: 'START_PICKER' })).resolves.toMatchObject({ ok: true, pickerOpened: true })
+      expect(chrome.windows.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        url: 'https://photos.google.com/picker/fresh/autoclose',
+      }))
+      expect(auth.recover).not.toHaveBeenCalled()
+    })
+
+  it('never lets a concurrent wake prewarm delete the session already claimed by a click', async () => {
+    const prepared = preparedSession()
+    await start(job('complete'), prepared)
+    let allowAuth!: () => void
+    auth.authorizePickerClick.mockImplementationOnce(() => new Promise(resolve => {
+      allowAuth = () => resolve({ authorization: { token: 'test-token' }, recover: auth.recover })
+    }))
+    vi.mocked(chrome.windows.create).mockResolvedValue({ id: 3, tabs: [{ id: 3 }] } as unknown as void)
+    const click = request({ type: 'START_PICKER' })
+    await flush()
+    try {
+      expect(allowAuth).toBeTypeOf('function')
+      await request({ type: 'WARM_PICKER' })
+      expect(api.deleteSession).not.toHaveBeenCalledWith(prepared.sessionId)
+    } finally {
+      allowAuth()
+      await click
+    }
+    expect(chrome.windows.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      url: prepared.pickerUri + '/autoclose',
+    }))
+  })
+
   it('opens a prepared picker without waiting for toolbar badge updates', async () => {
     const standby: StandbyPickerSession = {
       sessionId: 'standby', pickerUri: 'https://photos.google.com/picker/standby/autoclose',
@@ -475,16 +654,38 @@ describe('background lifecycle integration', () => {
     }
   })
 
-  it('refuses a prepared Chrome session after the bound profile changes', async () => {
-    const account = await import('./background/google-auth')
-    vi.mocked(account.requireChromeProfile).mockRejectedValueOnce(new Error('Chrome account changed'))
+  it('waits outside the API deadline for reauthorization on a cold click and opens the Picker once', async () => {
+    await start(job('complete'))
+    let approve!: () => void
+    const refusal = new Error('Picker refused the cached token')
+    api.createSession.mockRejectedValueOnce(refusal).mockResolvedValueOnce({
+      id: 'new', pickerUri: 'https://photos.google.com/picker/new', expireTime: job().expireTime,
+    })
+    auth.recover.mockImplementationOnce(() => new Promise(resolve => {
+      approve = () => resolve({ token: 'fresh' })
+    }))
+    vi.mocked(chrome.windows.create).mockResolvedValue({ id: 3, tabs: [{ id: 3 }] } as unknown as void)
+    const starting = request({ type: 'START_PICKER', maxItemCount: 4 })
+    await flush()
+    expect(auth.recover).toHaveBeenCalledWith(refusal)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(chrome.windows.create).not.toHaveBeenCalled()
+    approve()
+    await expect(starting).resolves.toMatchObject({ ok: true, pickerOpened: true })
+    expect(chrome.windows.create).toHaveBeenCalledOnce()
+    expect(api.createSession.mock.calls.filter(([count]) => count === 4)).toHaveLength(2)
+  })
+
+  it('replaces an old prepared session after a click reconnects a different account', async () => {
     await start(job('complete'), {
       sessionId: 'profile-standby', accountKey: 'chrome:original', used: false, ready: false, maxItemCount: 50,
       pickerUri: 'https://photos.google.com/picker/old', expireTime: job().expireTime!, createdAt: Date.now(),
     })
-    await expect(request({ type: 'START_PICKER' })).resolves.toMatchObject({ ok: false })
-    expect(account.requireChromeProfile).toHaveBeenCalledWith('original')
-    expect(chrome.windows.create).not.toHaveBeenCalled()
+    auth.authorizePickerClick.mockResolvedValueOnce({ authorization: { token: 'new', accountKey: 'chrome:new' }, recover: auth.recover })
+    api.createSession.mockResolvedValueOnce({ id: 'new', pickerUri: 'https://photos.google.com/picker/new', expireTime: job().expireTime })
+    vi.mocked(chrome.windows.create).mockResolvedValue({ id: 3, tabs: [{ id: 3 }] } as unknown as void)
+    await expect(request({ type: 'START_PICKER' })).resolves.toMatchObject({ ok: true, pickerMode: 'fallback' })
+    expect(chrome.windows.create).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://photos.google.com/picker/new/autoclose' }))
   })
 
   it('ignores late attachment acknowledgements after cancellation', async () => {

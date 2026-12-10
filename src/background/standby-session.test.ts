@@ -38,7 +38,7 @@ describe('standby Picker session storage', () => {
     vi.unstubAllGlobals()
   })
 
-  it('stores the official expiry and an autoclose URI without inventing a TTL', () => {
+  it('stores the original Picker URI and the official expiry', () => {
     const standby = standbyFromPickingSession(
       {
         id: 'session-1',
@@ -54,7 +54,7 @@ describe('standby Picker session storage', () => {
     expect(standby).toEqual({
       sessionId: 'session-1',
       pickerUri:
-        'https://photos.google.com/picker/session-1/autoclose?authuser=0',
+        'https://photos.google.com/picker/session-1?authuser=0',
       expireTime: '2030-01-01T00:00:00.000Z',
       pollingConfig: { pollInterval: '2s', timeoutIn: '600s' },
       createdAt: 1234,
@@ -69,8 +69,8 @@ describe('standby Picker session storage', () => {
     const base: StandbyPickerSession = {
       sessionId: 'session-1',
       pickerUri: 'https://photos.google.com/picker/session-1/autoclose',
-      expireTime: '2030-01-01T00:00:01.000Z',
-      createdAt: 1,
+      expireTime: '2030-01-01T00:01:00.000Z',
+      createdAt: now,
       used: false,
       maxItemCount: 50,
       ready: false,
@@ -128,7 +128,7 @@ describe('standby Picker session storage', () => {
     })
   })
 
-  it('atomically marks a cached session used and never returns it twice', async () => {
+  it('atomically transfers a cached session out of standby and never returns it twice', async () => {
     const now = Date.parse('2030-01-01T00:00:00.000Z')
     stored = {
       sessionId: 'session-1',
@@ -151,8 +151,8 @@ describe('standby Picker session storage', () => {
     expect(consumed).toHaveLength(1)
     expect(consumed[0]?.sessionId).toBe('session-1')
     expect(consumed[0]?.used).toBe(true)
-    expect((await readStandbySession())?.used).toBe(true)
-    expect(results.some((result) => result.missReason === 'used')).toBe(true)
+    expect(await readStandbySession()).toBeUndefined()
+    expect(results.some((result) => result.missReason === 'no session')).toBe(true)
   })
 
   it('reuses an in-flight prewarm instead of creating a competing session', async () => {

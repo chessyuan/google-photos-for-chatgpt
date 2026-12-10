@@ -35,7 +35,7 @@
 
 OAuth Client ID 用于标识应用，属于公开客户端配置，不是密码或 Client Secret。
 
-- **Web application Client** 配合 `chrome.identity.launchWebAuthFlow` 和 Google 的 `prompt=select_account`，让用户真正选择包含目标相册的 Google 账号。
+- **Web application Client** 通过 `chrome.identity.launchWebAuthFlow` 授权。主动切换账号时才请求 `prompt=select_account`。尚未绑定账号标识的网页连接可请求 `openid`，从 Google UserInfo 读取账号标识。后续续期时携带该标识并核对返回的账号。
 - **Chrome Extension Client** 用于“使用当前 Chrome 账号（自动续期）”。Chrome 缓存令牌，扩展用账号标识核对当前配置文件。仅配置此 Client 的开发构建也能使用 Chrome 授权。
 
 固定扩展回调地址为：

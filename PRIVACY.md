@@ -1,6 +1,6 @@
 # Privacy Policy — Google Photos for ChatGPT
 
-Last updated: November 30, 2026
+Last updated December 10, 2026
 
 Google Photos for ChatGPT is an independent, open-source browser extension. It is not affiliated with, endorsed by, or sponsored by Google or OpenAI.
 
@@ -10,11 +10,14 @@ The extension has no custom backend, analytics, advertising, or telemetry. It us
 
 ## Google authorization
 
+New connections prefer the signed-in Chrome profile. When Google confirms a selection, the extension checks the recorded window, tab and Google Photos session. It can briefly open a local, empty tab in the selection window to close the finished Picker without a second confirmation. It removes that local tab and returns to ChatGPT. Content scripts run on ChatGPT only.
+
 Video download redirects may reach Google's `*.googlevideo.com` CDN. The extension requests host access to that domain family for selected video bytes; content-script injection remains limited to ChatGPT and the Google OAuth scope is unchanged.
 
 - Users can select Chrome-managed authorization for the current profile or use Google's account chooser for another library. Profile mode stores the selected account ID in trusted extension storage. Chrome caches the access token and supplies the current email for display.
 - The extension never asks the user to type a Google password into the extension.
 - The extension requests only `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` for Google Photos access.
+- A web connection without a verified account identifier also requests `openid`. The extension reads the account identifier from Google's UserInfo endpoint to renew the selected account. Chrome-managed authorization uses the existing Chrome profile identifier. The optional renewal check creates, reads and deletes an empty Picker session.
 - This scope permits the extension to create, inspect, and delete Picker sessions and to list only the media items the user selected for a Picker session.
 - The extension does not display OAuth tokens to users, transmit them to a project-controlled server, or write them to repository files, web `localStorage`, or Downloads. Chooser-mode access tokens are short-lived and kept in `chrome.storage.local` restricted to `TRUSTED_CONTEXTS`, with a session copy, so a still-valid login survives a browser restart or extension reload. They are not exposed to the ChatGPT content script.
 - Disconnect clears local authorization state, removes the session token, asks Google's official revoke endpoint to revoke it when chooser mode is active, and stores only a non-sensitive boolean preference so background prewarming remains disabled until the user reconnects.

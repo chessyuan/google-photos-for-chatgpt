@@ -19,6 +19,7 @@ interface GoogleErrorBody {
     code?: number
     message?: string
     status?: string
+    details?: Array<{ reason?: string }>
   }
 }
 
@@ -39,6 +40,9 @@ async function readError(response: Response): Promise<ApiError> {
     response.status,
     'Google Photos Picker API ' + response.status + ': ' + detail,
     apiStatus,
+    Array.isArray(body?.error?.details)
+      ? body.error.details.find((detail) => detail?.reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT')?.reason
+      : undefined,
   )
 }
 
@@ -148,6 +152,19 @@ export class PickerApi {
     } while (pageToken)
 
     return items
+  }
+}
+
+// A missing or expired Picker session needs a new launch URL. OAuth refusals
+// must still reach the click's normal authorization recovery.
+export async function getLaunchableSession(api: PickerApi, id: string): Promise<PickingSession | undefined> {
+  try {
+    const session = await api.getSession(id)
+    return session.mediaItemsSet ? undefined : session
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 410 ||
+        (error.status === 403 && error.apiStatus === 'PERMISSION_DENIED' && !error.reason))) return
+    throw error
   }
 }
 

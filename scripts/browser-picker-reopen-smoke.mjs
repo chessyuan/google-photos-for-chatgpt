@@ -76,7 +76,7 @@ try {
       if (url.hostname === 'photospicker.googleapis.com' && url.pathname.startsWith('/v1/sessions/')) {
         const sessionId = decodeURIComponent(url.pathname.split('/').pop())
         if (method === 'DELETE') return new Response('', { status: 200 })
-        if (sessionId === 'mock-1') {
+        if (sessionId === 'mock-1' && state.pickerOpened) {
           state.waiting = true
           await new Promise((resolve) => { state.release = resolve })
           return Response.json(session(sessionId, true))
@@ -121,6 +121,7 @@ try {
   await button.click()
   const firstPopup = await firstPopupPromise
   await firstPopup.waitForURL('https://photos.google.com/**')
+  await worker.evaluate(() => { globalThis.__gpfcPickerTest.pickerOpened = true })
   await chat.waitForFunction(() => !document.querySelector('#gpfc-google-photos-button').disabled)
   await worker.evaluate(async () => {
     const deadline = Date.now() + 5000
