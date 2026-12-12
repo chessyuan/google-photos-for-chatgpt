@@ -101,12 +101,14 @@ export interface PickerJob {
   sessionId?: string
   pickerUri?: string
   pickerDocumentId?: string
+  pickerPageRetried?: boolean
+  pickerPageError?: { documentId: string; path: string; replacement?: PickingSession }
   pickerCloseUntil?: number
   nextPollAt?: number
   pollDeadline?: number
   pickerWindowId?: number
   pickerTabId?: number
-  pickerPresentation?: 'dedicated-window' | 'popup-window' | 'tab'
+  pickerPresentation?: 'app-window' | 'dedicated-window' | 'popup-window' | 'tab'
   pickerWindowClosedAt?: number
   expireTime?: string
   pollingConfig?: PollingConfig

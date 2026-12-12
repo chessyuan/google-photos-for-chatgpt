@@ -9,7 +9,7 @@ function integrationSession(path: string): string | undefined {
 }
 
 export function hasPickerWindow(job: PickerJob): boolean {
-  return job.pickerPresentation === 'dedicated-window' || job.pickerPresentation === 'popup-window'
+  return job.pickerPresentation === 'app-window' || job.pickerPresentation === 'dedicated-window' || job.pickerPresentation === 'popup-window'
 }
 
 // Google's launch link can be opaque. Remember the first session document
@@ -105,7 +105,9 @@ async function verifyPickerWindowGone(job: PickerJob): Promise<CloseResult> {
   })
   const popup = await get()
   if (!popup) return 'closed'
-  if (popup.type !== (job.pickerPresentation === 'dedicated-window' ? 'normal' : 'popup') || !popup.tabs) return 'detached'
+  const expectedType = job.pickerPresentation === 'app-window' ? 'app'
+    : job.pickerPresentation === 'dedicated-window' ? 'normal' : 'popup'
+  if (popup.type !== expectedType || !popup.tabs) return 'detached'
   if (popup.tabs.length) {
     if (popup.tabs.some(tab => job.pickerUri && stillShowsPicker(tab, job.pickerUri, job))) return 'retry'
     const markers = popup.tabs.filter(tab => isFinishTab(tab, job))
@@ -118,6 +120,30 @@ async function verifyPickerWindowGone(job: PickerJob): Promise<CloseResult> {
   // The last tab is gone. If Chrome still exposes its empty popup, close it.
   await chrome.windows.remove(id)
   return await get() ? 'retry' : 'closed'
+}
+
+async function discardCompletedTab(job: PickerJob, tab: chrome.tabs.Tab, expected: string) {
+  const tabId = tab.id
+  if (tabId === undefined) return
+  if (tab.discarded) return tab
+  try {
+    return await chrome.tabs.discard(tabId)
+  } catch (error) {
+    // Some Chrome versions refuse to discard the only active tab of an
+    // app window. Move only the confirmed selection into a background slot
+    // for disposal, without activating it or opening another browser window.
+    if (!tab.active || tab.windowId !== job.pickerWindowId ||
+        (job.pickerPresentation !== 'app-window' && job.pickerPresentation !== 'popup-window')) throw error
+    const normal = await chrome.windows.getAll({ windowTypes: ['normal'] })
+    const host = normal.find(win => win.incognito === tab.incognito && win.id !== tab.windowId)
+    if (host?.id === undefined) throw error
+    const current = await chrome.tabs.get(tabId)
+    if (current.windowId !== tab.windowId || !stillShowsPicker(current, expected, job)) return
+    await chrome.tabs.move(tabId, { windowId: host.id, index: -1 })
+    const moved = await chrome.tabs.get(tabId)
+    if (moved.active || moved.windowId !== host.id || !stillShowsPicker(moved, expected, job)) return
+    return chrome.tabs.discard(tabId)
+  }
 }
 
 export async function closeCompletedPicker(job: PickerJob): Promise<CloseResult> {
@@ -140,7 +166,7 @@ export async function closeCompletedPicker(job: PickerJob): Promise<CloseResult>
       }
       // Discard prevents a second beforeunload prompt. Chrome may replace the
       // tab ID; verify the returned document before closing that tab only.
-      const retired = tab.discarded ? tab : await chrome.tabs.discard(tab.id)
+      const retired = await discardCompletedTab(job, tab, expected)
       if (!retired?.discarded || retired.id === undefined || retired.id === job.targetTabId) continue
       job.pickerTabId = retired.id
       if (retired.status === 'loading' || !retired.url) continue

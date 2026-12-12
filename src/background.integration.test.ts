@@ -101,8 +101,9 @@ describe('background lifecycle integration', () => {
       tabs: {
         query: vi.fn().mockResolvedValue([]),
         get: vi.fn(async (id: number) => ({ id, url: 'https://chatgpt.com/', active: true, windowId: 1 })),
-        sendMessage, update: vi.fn(), remove: vi.fn(), onRemoved: event(), onUpdated: event(), onReplaced: event(),
+        sendMessage, update: vi.fn(), remove: vi.fn(), onCreated: event(), onRemoved: event(), onUpdated: event(), onReplaced: event(),
       },
+      scripting: { executeScript: vi.fn().mockResolvedValue([]) },
       windows: { get: vi.fn(async () => ({ focused: true })), remove: vi.fn(), update: vi.fn(), create: vi.fn(), onRemoved: windowRemoved, WINDOW_ID_NONE: -1 },
       alarms: {
         create: vi.fn(), clear: vi.fn(), onAlarm: alarmFired,

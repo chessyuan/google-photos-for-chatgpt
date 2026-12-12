@@ -59,6 +59,7 @@
   "googlePhotosRequestTimedOut": { "message": "Google 相册响应超时，请检查网络后重试。" },
   "pickerOpeningFailed": { "message": "无法打开 Google 相册，请重试。" },
   "pickerOpeningInterrupted": { "message": "上次打开 Google 相册的流程已中断，请再次点击 Google Photos 重试。" },
+  "pickerPageRejected": { "message": "Google 相册仍无法打开新链接。请在当前 Chrome 中用扩展已连接的账号打开 Google 相册，再回到这段对话点相册图标即可。" },
   "browserAuthorizationUnsupported": { "message": "此浏览器不支持扩展使用 Chrome Google 授权。请改用 Google Chrome，或等待兼容 Edge 的 OAuth 构建。" },
   "addingPhotos": { "message": "正在添加图片或视频…" },
   "photosAdded": { "message": "已向 ChatGPT 添加 $1 个媒体文件。" },

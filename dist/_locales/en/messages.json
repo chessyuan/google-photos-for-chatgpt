@@ -58,6 +58,7 @@
   "googlePhotosPermissionDenied": { "message": "Google Photos Picker access was rejected (403). Reconnect; if it persists, the extension OAuth/API configuration must be fixed by the maintainer." },
   "googlePhotosRequestTimedOut": { "message": "Google Photos did not respond in time. Check your connection and try again." },
   "pickerOpeningFailed": { "message": "Google Photos could not be opened. Please try again." },
+  "pickerPageRejected": { "message": "Google Photos also rejected a fresh link. In this Chrome profile, open Google Photos with the account connected to the extension, then click the photo icon in this chat again." },
   "pickerOpeningInterrupted": { "message": "The previous Picker start was interrupted. Click Google Photos to try again." },
   "browserAuthorizationUnsupported": { "message": "This browser does not support Chrome Google authorization for extensions. Use Google Chrome, or wait for an Edge-compatible OAuth build." },
   "addingPhotos": { "message": "Adding images or videos…" },

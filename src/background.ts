@@ -56,12 +56,15 @@ import {
 import {
   appendAutoclose,
   getLaunchableSession,
+  sessionAccessEnded,
   parseGoogleDuration,
   PickerApi,
 } from './background/picker-api'
 import { pickerCloseIsSettled } from './background/picker-lifecycle'
+import { launchPicker } from './background/picker-launch'
 import { closeCompletedPicker, hasPickerWindow, ownedPickerTab, rememberPickerDocument, stillShowsPicker } from './background/picker-window'
 import { pickerStartDisposition } from './background/picker-start'
+import { actOnRejectedDocument, rejectedPickerDocument } from './background/picker-page'
 import { SingleFlight } from './background/single-flight'
 import { transitionSessionState } from './background/session-state'
 import {
@@ -580,6 +583,9 @@ async function reconcilePickerWindow(job: PickerJob): Promise<void> {
 }
 
 async function cleanupSession(job: PickerJob): Promise<void> {
+  const unused = job.pickerPageError?.replacement
+  delete job.pickerPageError
+  if (unused && unused.id !== job.sessionId) void pickerApi.deleteSession(unused.id).catch(() => undefined)
   if (!job.sessionId) return
   try {
     await pickerApi.deleteSession(job.sessionId)
@@ -722,6 +728,8 @@ function finishPickerWindow(job: PickerJob, restoreFocus: boolean): Promise<void
       const session = await (await pickerApiForJob(job.id)).getSession(job.sessionId).catch(() => undefined)
       if (session?.mediaItemsSet && session.pickerUri) job.pickerUri = appendAutoclose(session.pickerUri)
     }
+    const focusBeforeClose = job.pickerPresentation === 'app-window' || job.pickerPresentation === 'popup-window'
+    if (restoreFocus && focusBeforeClose) await focusTargetTab(job)
     const result = await closeCompletedPicker(job)
     if (result === 'retry') {
       // Keep the owned tab and pinned document across MV3 worker suspension.
@@ -737,7 +745,7 @@ function finishPickerWindow(job: PickerJob, restoreFocus: boolean): Promise<void
     forgetPickerWindow(job)
     await putJob(job)
     await chrome.alarms.clear(alarm)
-    if (result === 'closed' && restoreFocus) await focusTargetTab(job)
+    if (result === 'closed' && restoreFocus && !focusBeforeClose) await focusTargetTab(job)
   })
 }
 
@@ -805,16 +813,89 @@ async function finalizeSelection(job: PickerJob): Promise<void> {
   }
 }
 
+function checkPickerPage(job: PickerJob): void {
+  const id = job.sessionId
+  if (!id || job.status !== 'picking' || job.pickerPageError) return
+  void rejectedPickerDocument(job).then(async rejected => {
+    if (!rejected || job.pickerPageError || job.status !== 'picking' || job.sessionId !== id || job.pickerWindowClosedAt !== undefined) return
+    job.pickerPageError = rejected
+    job.nextPollAt = Date.now()
+    await putJob(job)
+    completionCoordinator.wake(job.id)
+    if (!activePolls.has(job.id)) void pollSession(job)
+  }).catch(() => undefined)
+}
+
+// Only the polling loop replaces a session. It first checks for a completed
+// selection so an error signal cannot race attachment delivery.
+async function recoverPickerPage(job: PickerJob, api: PickerApi): Promise<boolean> {
+  const rejected = job.pickerPageError
+  const tabId = job.pickerTabId
+  if (!rejected || !job.sessionId || tabId === undefined || job.pickerWindowClosedAt !== undefined) return false
+  const oldId = job.sessionId
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined)
+  if (!tab || tab.id === job.targetTabId || tab.windowId !== job.pickerWindowId || job.status !== 'picking') return false
+  let replacement = rejected.replacement
+  // If the worker slept just after navigation, finish adopting the session
+  // it already created instead of creating another or closing the new tab.
+  const alreadyNavigated = replacement && stillShowsPicker(tab, appendAutoclose(replacement.pickerUri), { ...job, pickerDocumentId: undefined, sessionId: replacement.id })
+  if (!alreadyNavigated) {
+    if (!job.pickerUri || !stillShowsPicker(tab, job.pickerUri, job)) return false
+    if (job.pickerPageRetried) {
+      if (await actOnRejectedDocument(tabId, rejected.documentId, rejected.path)) {
+        throw new UserFacingError(message('pickerPageRejected'))
+      }
+      delete job.pickerPageError
+      return false
+    }
+    if (!replacement) {
+      replacement = await api.createSession(job.maxItemCount, false)
+      if (job.status !== 'picking' || job.pickerWindowClosedAt !== undefined) {
+        void api.deleteSession(replacement.id).catch(() => undefined)
+        return false
+      }
+      rejected.replacement = replacement
+      await putJob(job)
+    }
+    if (job.status !== 'picking' || job.pickerWindowClosedAt !== undefined) return false
+    const moved = await actOnRejectedDocument(tabId, rejected.documentId, rejected.path, appendAutoclose(replacement.pickerUri))
+    if (!moved) {
+      delete job.pickerPageError
+      void api.deleteSession(replacement.id).catch(() => undefined)
+      await putJob(job)
+      return false
+    }
+  }
+  if (!replacement || job.status !== 'picking') return false
+  job.sessionId = replacement.id
+  job.pickerUri = appendAutoclose(replacement.pickerUri)
+  job.expireTime = replacement.expireTime
+  job.pollingConfig = replacement.pollingConfig
+  job.pickerPageRetried = true
+  delete job.pickerPageError
+  delete job.pickerDocumentId
+  delete job.nextPollAt
+  delete job.pollDeadline
+  completionCoordinator.clear(job.id)
+  completionProbesUsed.delete(job.id)
+  await putJob(job)
+  void api.deleteSession(oldId).catch(() => undefined)
+  checkPickerPage(job)
+  return true
+}
+
+function pollDeadline(job: PickerJob): number {
+  const timeout = parseGoogleDuration(job.pollingConfig?.timeoutIn) || 10 * 60_000
+  const expireAt = Date.parse(job.expireTime ?? '')
+  return job.pollDeadline ??= Math.min(Number.isFinite(expireAt) ? expireAt : Infinity, Date.now() + timeout)
+}
+
 async function pollSession(job: PickerJob): Promise<void> {
   if (activePolls.has(job.id) || !job.sessionId) return
   activePolls.add(job.id)
 
   try {
-    const apiTimeout = parseGoogleDuration(job.pollingConfig?.timeoutIn)
-    const expireAt = job.expireTime ? Date.parse(job.expireTime) : 0
-    const fallbackDeadline = Date.now() + (apiTimeout || 10 * 60 * 1000)
-    const deadline = job.pollDeadline ?? (expireAt > 0 ? Math.min(expireAt, fallbackDeadline) : fallbackDeadline)
-    job.pollDeadline = deadline
+    let deadline = pollDeadline(job)
     let consecutiveFailures = 0
 
     while (Date.now() < deadline) {
@@ -831,7 +912,7 @@ async function pollSession(job: PickerJob): Promise<void> {
         await putJob(job)
         await chrome.alarms.create(pickerPollAlarmPrefix + job.id, { when: nextPollAt })
       }
-      const wakeReason = await completionCoordinator.wait(job.id, Math.max(0, nextPollAt - Date.now()))
+      const wakeReason = await completionCoordinator.wait(job.id, Math.max(0, (job.nextPollAt ?? nextPollAt) - Date.now()))
       job.nextPollAt = undefined
       if (terminalStatuses.has(job.status) || !job.sessionId) return
       if (Date.now() >= deadline) break
@@ -850,6 +931,11 @@ async function pollSession(job: PickerJob): Promise<void> {
         session = await (await pickerApiForJob(job.id)).getSession(job.sessionId)
         consecutiveFailures = 0
       } catch (error) {
+        if (job.pickerPageError && sessionAccessEnded(error) && await recoverPickerPage(job, await pickerApiForJob(job.id))) {
+          consecutiveFailures = 0
+          deadline = pollDeadline(job)
+          continue
+        }
         const reason = pickerDiagnosticCode(error)
         const lostResponse = reason === 'PICKER_API_NETWORK_ERROR' || reason === 'PICKER_API_TIMEOUT'
         if (!lostResponse || consecutiveFailures >= pollRetryDelays.length - 1) throw error
@@ -878,6 +964,11 @@ async function pollSession(job: PickerJob): Promise<void> {
         markPerformance(job.performanceTrace, performancePoints.mediaItemsSet)
         await finalizeSelection(job)
         return
+      }
+
+      if (job.pickerPageError && await recoverPickerPage(job, await pickerApiForJob(job.id))) {
+        deadline = pollDeadline(job)
+        continue
       }
 
       await reconcilePickerWindow(job)
@@ -909,7 +1000,7 @@ async function pollSession(job: PickerJob): Promise<void> {
     }
 
     if (terminalStatuses.has(job.status)) return
-    if (expireAt > 0 && Date.now() >= expireAt) {
+    if (job.expireTime && Date.now() >= Date.parse(job.expireTime)) {
       transitionJobSession(job, 'EXPIRED')
     }
     throw new UserFacingError(
@@ -1013,31 +1104,25 @@ async function openPickerWindow(
 ): Promise<void> {
   transitionJobSession(job, 'OPENING')
   markPerformance(job.performanceTrace, performancePoints.pickerActivateStart)
-  debugEpochTimestamp('chrome.windows.create start')
+  debugEpochTimestamp('Picker launch start')
   debugEpochLatency('click → picker navigation started', clickStartedAt)
-  const pickerWindow = await chrome.windows.create({
-    url: pickerUri,
-    // Chrome routes tabs.create out of a "popup". A standalone normal window
-    // lets us deactivate the completed document inside that very same window.
-    type: 'normal',
-    focused: true,
-    width: 1180,
-    height: 820,
-  })
+  const pickerWindow = await launchPicker(job, pickerUri)
   if (!pickerWindow || pickerWindow.id === undefined) {
     throw new UserFacingError(
       'The browser blocked the Google Photos Picker window.',
     )
   }
   if (terminalStatuses.has(job.status)) {
-    await chrome.windows.remove(pickerWindow.id)
+    const picker = pickerWindow.tabs?.[0]
+    if (picker?.id !== undefined && picker.id !== job.targetTabId) await chrome.tabs.remove(picker.id).catch(() => undefined)
     ensureJobActive(job)
   }
   debugEpochLatency('click → window created', clickStartedAt)
   markPerformance(job.performanceTrace, performancePoints.pickerVisible)
   transitionJobSession(job, 'VISIBLE')
   job.pickerWindowId = pickerWindow.id
-  job.pickerPresentation = 'dedicated-window'
+  job.pickerPresentation = pickerWindow.type === 'app' ? 'app-window'
+    : pickerWindow.type === 'normal' ? 'tab' : 'popup-window'
   const pickerTab = pickerWindow.tabs?.[0] ?? (await chrome.tabs.query({ windowId: pickerWindow.id }).catch(() => []))[0]
   if (pickerTab?.id !== undefined) {
     job.pickerTabId = pickerTab.id
@@ -1133,6 +1218,7 @@ async function beginPicker(
       'Google Photos Picker is open. Choose one or more photos and click Done.'
     await putJob(job)
     void notifyJob(job)
+    checkPickerPage(job)
     void pollSession(job)
     return prepared ? 'standby' : 'fallback'
   } catch (error) {
@@ -1199,6 +1285,7 @@ async function startPicker(
         request.clickStartedAt,
       )
       if (focused) {
+        checkPickerPage(existing)
         void notifyJob(existing)
         return {
           ok: true,
@@ -1617,6 +1704,9 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     } else if (['authorizing', 'creating_session', 'picking'].includes(job.status) && rememberPickerDocument(job, tab)) {
       await putJob(job)
     }
+    // Google's app may switch from an opaque launch URL to its session path
+    // with history.replaceState after the tab has already finished loading.
+    checkPickerPage(job)
   }).catch(() => undefined)
 })
 
@@ -1641,7 +1731,7 @@ chrome.windows.onRemoved.addListener((windowId) => {
       }
     }
   })()
-})
+}, { windowTypes: ['normal', 'popup', 'app'] })
 
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   void getAllJobs().then(async jobs => {
@@ -1725,6 +1815,7 @@ async function resumeJobs(): Promise<void> {
   for (const job of await getAllJobs()) {
     if (job.pickerCloseUntil && job.status !== 'selected') void finishPickerWindow(job, false).catch(() => undefined)
     if (job.status === 'picking' && job.sessionId) {
+      checkPickerPage(job)
       void pollSession(job)
     } else if (job.status === 'selected' && job.sessionId) {
       void finalizeSelection(job).catch((error: unknown) => failJob(job, error))

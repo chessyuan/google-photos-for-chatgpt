@@ -1,6 +1,6 @@
 # Privacy Policy — Google Photos for ChatGPT
 
-Last updated December 10, 2026
+Last updated December 12, 2026
 
 Google Photos for ChatGPT is an independent, open-source browser extension. It is not affiliated with, endorsed by, or sponsored by Google or OpenAI.
 
@@ -10,9 +10,11 @@ The extension has no custom backend, analytics, advertising, or telemetry. It us
 
 ## Google authorization
 
-New connections prefer the signed-in Chrome profile. When Google confirms a selection, the extension checks the recorded window, tab and Google Photos session. It can briefly open a local, empty tab in the selection window to close the finished Picker without a second confirmation. It removes that local tab and returns to ChatGPT. Content scripts run on ChatGPT only.
+New connections prefer the signed-in Chrome profile. When you click the photo button, the extension opens Google's Picker link from the chat in an isolated script. Chrome can route the link to the installed Google Photos web app. If Chrome opens a tab, the extension moves that tab into a compact window. The extension matches the specific link, tab and window for this selection. After Google confirms the selection, the extension can briefly move the finished page to a background tab to close it without another confirmation.
 
-Video download redirects may reach Google's `*.googlevideo.com` CDN. The extension requests host access to that domain family for selected video bytes; content-script injection remains limited to ChatGPT and the Google OAuth scope is unchanged.
+The automatically registered content script runs on ChatGPT. When the extension opens its own Picker window, a temporary local script checks whether two fixed reconnect messages are visible. It returns a yes/no result. If Google has no completed selection, the extension can request one fresh link in the same window. This check does not store or transmit page text or photos.
+
+Video download redirects may reach Google's `*.googlevideo.com` CDN. The extension requests host access to that domain family to download selected videos.
 
 - Users can select Chrome-managed authorization for the current profile or use Google's account chooser for another library. Profile mode stores the selected account ID in trusted extension storage. Chrome caches the access token and supplies the current email for display.
 - The extension never asks the user to type a Google password into the extension.

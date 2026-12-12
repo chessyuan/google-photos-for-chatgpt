@@ -37,8 +37,9 @@ try {
   await worker.evaluate(() => {
     const state = { next: 0, chosen: {}, closed: [], opened: [] }
     globalThis.closeFixture = state
-    chrome.windows.onRemoved.addListener(id => state.closed.push(id))
-    chrome.windows.onCreated.addListener(w => state.opened.push(w.id))
+    const filter = { windowTypes: ['normal', 'popup', 'app'] }
+    chrome.windows.onRemoved.addListener(id => state.closed.push(id), filter)
+    chrome.windows.onCreated.addListener(w => state.opened.push(w.id), filter)
     const discard = chrome.tabs.discard.bind(chrome.tabs)
     chrome.tabs.discard = async id => {
       const tab = await chrome.tabs.get(id)
@@ -90,8 +91,10 @@ try {
     const n = Number(original.pathname.match(/link-(\d+)/)?.[1])
     assert.ok(n)
     const autoclose = original.pathname.endsWith('/autoclose')
+    await chat.waitForFunction(() => !document.querySelector('#gpfc-google-photos-button').disabled)
     const winId = await worker.evaluate(() => globalThis.closeFixture.opened.at(-1))
     assert.ok(Number.isInteger(winId))
+    assert.equal(await worker.evaluate(async id => (await chrome.windows.get(id)).type, winId), 'popup')
     // The official entry link and the browser's final integration route can use different identifiers.
     const finalPath = '/integration/picker/session/00000000-0000-4000-8000-' + String(n).padStart(12, '0')
     await picker.route('https://photos.google.com/**', route => route.fulfill({ contentType: 'text/html', body:

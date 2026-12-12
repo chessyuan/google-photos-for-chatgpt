@@ -1,8 +1,8 @@
 # 隐私政策 — Google Photos for ChatGPT
 
-最后更新于 2026 年 12 月 10 日。
+最后更新于 2026 年 12 月 12 日。
 
-本次补充：用户主动选择的图片及视频均可在浏览器内存中处理并交付 ChatGPT。新增的 `scripting` 权限仅用于更新后向已授权的 ChatGPT 页面重新挂载扩展本地脚本，不会自动刷新页面或发送草稿。Google scope 不变；视频下载新增 `https://*.googlevideo.com/*` 网络权限，用于跟随 Google 视频 CDN 跳转，内容脚本仍仅在 ChatGPT 注入。
+扩展使用 `scripting` 权限，在更新后向已授权的 ChatGPT 页面重新挂载按钮，也在自己打开的 Google 选图窗口内检查连接错误。下载所选视频时，扩展使用 `https://*.googlevideo.com/*` 网络权限跟随 Google 视频 CDN 跳转。
 
 Google Photos for ChatGPT 是独立开源浏览器扩展，与 Google 或 OpenAI 不存在隶属、背书、赞助或官方合作关系。
 
@@ -12,7 +12,9 @@ Google Photos for ChatGPT 是独立开源浏览器扩展，与 Google 或 OpenAI
 
 ## Google 授权
 
-首次连接优先使用当前 Chrome 账号。Google 确认选片后，扩展核对已记录的窗口、标签页和相册会话。为避免二次确认，扩展可在同一选片窗口短暂打开本地空白页，随后关闭本次选片页和空白页，并返回 ChatGPT。内容脚本仅在 ChatGPT 运行。
+首次连接优先使用当前 Chrome 账号。点击相册图标时，扩展通过对话页内的隔离脚本打开 Google 提供的选图链接。Chrome 可以把链接交给已安装的 Google 相册应用。如果 Chrome 打开了普通标签页，扩展会将它移入独立小窗。扩展会核对本次选图的链接、标签页和窗口。Google 确认选片后，扩展可将已完成的选图页短暂移到后台标签页并关闭，避免二次确认。
+
+自动挂载的内容脚本在 ChatGPT 运行。扩展打开自己的选图窗口时，临时脚本会在本地检查两句固定的重新连接提示是否都已显示，只返回是或否。如果 Google 尚未确认选片，扩展可在原窗口换一次新链接。该检查不会保存或传输网页文字或照片。
 
 - 用户可以选择 Chrome 托管当前账号授权，或通过 Google 官方账号选择器连接其他相册。Chrome 模式把选定的账号标识写入可信扩展存储。令牌由 Chrome 缓存，界面通过 Chrome 读取当前邮箱并显示。
 - 扩展绝不会要求用户在扩展中输入 Google 密码。

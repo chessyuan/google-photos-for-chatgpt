@@ -59,6 +59,7 @@ export const requiredMessageKeys = [
   'googlePhotosRequestTimedOut',
   'pickerOpeningFailed',
   'pickerOpeningInterrupted',
+  'pickerPageRejected',
   'browserAuthorizationUnsupported',
   'addingPhotos',
   'photosAdded',
@@ -144,6 +145,8 @@ const englishFallbacks: Record<MessageKey, string> = {
     'Google Photos did not respond in time. Check your connection and try again.',
   pickerOpeningFailed:
     'Google Photos could not be opened. Please try again.',
+  pickerPageRejected:
+    'Google Photos also rejected a fresh link. In this Chrome profile, open Google Photos with the account connected to the extension, then click the photo icon in this chat again.',
   pickerOpeningInterrupted:
     'The previous Picker start was interrupted. Click Google Photos to try again.',
   browserAuthorizationUnsupported:

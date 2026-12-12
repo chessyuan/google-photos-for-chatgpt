@@ -157,13 +157,17 @@ export class PickerApi {
 
 // A missing or expired Picker session needs a new launch URL. OAuth refusals
 // must still reach the click's normal authorization recovery.
+export function sessionAccessEnded(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.status === 410 ||
+    (error.status === 403 && error.apiStatus === 'PERMISSION_DENIED' && !error.reason))
+}
+
 export async function getLaunchableSession(api: PickerApi, id: string): Promise<PickingSession | undefined> {
   try {
     const session = await api.getSession(id)
     return session.mediaItemsSet ? undefined : session
   } catch (error) {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 410 ||
-        (error.status === 403 && error.apiStatus === 'PERMISSION_DENIED' && !error.reason))) return
+    if (sessionAccessEnded(error)) return
     throw error
   }
 }

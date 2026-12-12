@@ -4,6 +4,16 @@ All notable changes to Google Photos for ChatGPT are documented here. Versions f
 
 Google Photos for ChatGPT 的重要变化记录在此，版本号遵循语义化版本。
 
+## [1.3.7] - 2026-12-12
+
+- The Picker now opens in the Google Photos web app when Chrome lets the installed app handle its links. Otherwise the extension uses a compact window. Click again to return to the same selection.
+- 选图时优先打开当前 Chrome 配置中安装的 Google 相册应用。应用未接管链接时，扩展会使用独立小窗。再次点击图标可回到同一次选图。
+
+## [1.3.6] - 2026-12-11
+
+- When the Google Photos Picker displays its reconnect message after a long read, the extension checks for a completed selection and can retry once in the same Picker window. The chat stays at its reading position with the draft intact.
+- 阅读长对话后，如果相册提示重新连接，扩展会先核对是否已经选好照片。尚未选好时，它会在同一个选图窗口换一次新链接。原对话保留阅读位置和草稿。
+
 ## [1.3.5] - 2026-12-10
 
 - After an idle period, the first click requests a fresh Picker link. For recent standby sessions the extension checks Google's status before opening the window. Background prewarming can no longer delete a session claimed by a click.

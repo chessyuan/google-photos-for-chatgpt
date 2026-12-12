@@ -46,6 +46,10 @@ export class CompletionCoordinator {
   clear(jobId: string): void {
     this.pending.delete(jobId)
     this.delivered.delete(jobId)
+    this.wake(jobId)
+  }
+
+  wake(jobId: string): void {
     const waiter = this.waiters.get(jobId)
     if (!waiter) return
     clearTimeout(waiter.timer)
