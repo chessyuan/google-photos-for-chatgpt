@@ -14,6 +14,7 @@ const context = await chromium.launchPersistentContext(resolve('.cache/browser-a
   args: ['--disable-features=AutofillAiWalletPrivatePasses', '--enable-unsafe-extension-debugging', '--no-first-run'],
 })
 
+context.setDefaultTimeout(9000)
 try {
   const manager = await context.newPage()
   await manager.goto('chrome://extensions/')
@@ -24,14 +25,17 @@ try {
   assert.equal(id, 'igacbcmbkglkglkindhcpmagafnboolj')
   const root = 'chrome-extension://' + id + '/'
   const page = await context.newPage()
-  await page.goto(root + 'test.html')
+  await page.goto(root + 'picker-finished.html')
   assert.equal(await page.evaluate(async () => Boolean((await chrome.identity.getProfileUserInfo({ accountStatus: 'ANY' })).id)), false,
     'This diagnostic requires its own signed-out test profile.')
   await page.evaluate(async () => {
+    await chrome.runtime.sendMessage({ type: 'GET_CONFIG' })
     await chrome.storage.local.clear()
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
     await chrome.storage.session.clear()
+    await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'fixture-primary' } })
   })
-  const next = context.waitForEvent('serviceworker', { predicate: sw => sw.url() === root + 'background.js' })
+  const next = context.waitForEvent('serviceworker', { timeout: 12000, predicate: sw => sw.url() === root + 'background.js' })
   await page.evaluate(() => chrome.runtime.reload()).catch(() => undefined)
   const worker = await next
   const options = await context.newPage()
@@ -56,7 +60,6 @@ try {
     console.log('Live Google endpoints from the extension origin: UserInfo 401, Picker 401 (unsigned).')
   }
   await worker.evaluate(async () => {
-    await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'fixture-primary' } })
     const state = { evictions: 0, prompts: 0, verified: [], deleted: [] }
     globalThis.gpfcReuseTest = state
     chrome.identity.getProfileUserInfo = async () => ({ id: 'fixture-primary' })
@@ -104,6 +107,7 @@ try {
   if (process.argv.includes('--google-network')) {
     await options.evaluate(async () => {
       await chrome.storage.local.clear()
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
       await chrome.storage.session.clear()
     })
     const restarted = context.waitForEvent('serviceworker', { predicate: sw => sw.url() === root + 'background.js', timeout: 15_000 })

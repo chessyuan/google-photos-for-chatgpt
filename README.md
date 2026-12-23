@@ -1,21 +1,29 @@
-# Google Photos for ChatGPT
+# YuanPick
 
-Attach photos and ready-to-download videos from Google Photos to a ChatGPT conversation in Chrome. Pick the files you want in Google's official Picker. The extension passes them to ChatGPT from browser memory.
+[简体中文](README.zh-CN.md) · [Privacy](PRIVACY.md) · [Terms](TERMS.md) · [Download v1.4.0](https://github.com/chessyuan/google-photos-for-chatgpt/releases/download/v1.4.0/YuanPick-1.4.0-github.zip)
 
-[Download the extension](https://github.com/chessyuan/google-photos-for-chatgpt/releases/latest) · [简体中文](README.zh-CN.md)
+Pick photos and ready-to-download videos in Google Photos and attach them to your current ChatGPT draft. One small button beside the composer opens Google’s Picker. Review the selected batch before YuanPick hands it to the page. You decide when to send.
 
-## Install
+YuanPick was previously called **Google Photos for ChatGPT**. The [repository](https://github.com/chessyuan/google-photos-for-chatgpt), [release history](https://github.com/chessyuan/google-photos-for-chatgpt/releases) and unpacked extension ID are unchanged. YuanPick is independent software under the [MIT license](LICENSE). Google Photos is a trademark of Google LLC. OpenAI and ChatGPT are trademarks of OpenAI. No affiliation or endorsement.
 
-1. Download the extension ZIP from the release assets and extract it to a permanent folder.
-2. Open `chrome://extensions`, enable **Developer mode**, and choose **Load unpacked**. Select the folder containing `manifest.json`.
-3. Reload ChatGPT and click the Google Photos icon. Confirm access if prompted, select your files, and click **Done** to add them to the current draft.
+**GitHub release 1.4.0.** This is an unpacked Chrome extension. There is no Chrome Web Store listing or new Google OAuth verification. Google may limit sign-in to approved accounts. Read the [sharing restrictions](release/compliance/POLICY.md) before connecting.
 
-To upgrade, extract the new ZIP into the same folder and click **Reload** on the extension card.
+## Install or update
 
-## Access and privacy
+1. Use desktop Chrome 120 or newer. Extract the GitHub ZIP and select the folder that contains manifest.json under Developer mode → Load unpacked at `chrome://extensions`. The checked-in `dist/` is the same channel. Use only authorized data and a destination that meets the privacy requirements.
+2. Open a draft on chatgpt.com. Click the YuanPick icon, read the disclosure and decide whether to connect. No Google account lookup or warm-up takes place before consent. Choose the Chrome account or another Google account in Connection and privacy. Verify the identity and scope before granting access.
+3. Select one or more items and choose Done. Check the recipient before confirming. Review the attachments and send the message yourself. To change accounts or disconnect, use the toolbar popup or settings.
 
-Google may restrict sign-in to registered test users. On the consent screen, check the app name **Google Photos for ChatGPT** and the scope `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`. The web account chooser may also request `openid` to renew access for the same account. To pick from another account, use **Connection and privacy → Choose another Google account**. [OAuth and account setup](docs/OAUTH_PRIVACY_AND_ARCHITECTURE.md) · [Privacy](PRIVACY.md)
+The extension applies a 20 MiB image limit, 100 MiB video limit and 200 MiB transfer budget. ChatGPT may apply different limits and may reject videos or other formats. Attaching a file does not imply the model can analyze it.
 
-Each selection can contain up to 200 MB. Individual limits are 20 MB per image and 100 MB per video. ChatGPT may apply lower limits. [Troubleshooting](troubleshooting.md)
+## Privacy before sharing
 
-Independent project. [Development](docs/DEVELOPMENT.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
+Only your chosen files are retrieved. They are processed in browser memory. There is no developer upload server, ad network or telemetry. ChatGPT may upload the files **before you send a message**. Personal content and feedback can be used for training. Only use an authorized private destination that excludes training and onward sharing. Cancel when uncertain. The extension cannot enforce downstream behavior.
+
+The picker-only scope is `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`. The alternate account flow also requests `openid` for same-account renewal. Chrome manages native grants. Web tokens stay in session memory. Disconnecting cannot erase files already received by a third party.
+
+## Development and support
+
+[Build and test](docs/DEVELOPMENT.md) · [OAuth design](docs/OAUTH_PRIVACY_AND_ARCHITECTURE.md) · [Troubleshooting](troubleshooting.md) · [Security](SECURITY.md) · [Report a sanitized issue](https://github.com/chessyuan/google-photos-for-chatgpt/issues)
+
+For an upgrade, keep the original unpacked folder path, replace its contents with a clean extract, then reload the extension. The next use asks for the new notice and removes legacy disk tokens. See the [release notes](https://github.com/chessyuan/google-photos-for-chatgpt/releases/tag/v1.4.0).

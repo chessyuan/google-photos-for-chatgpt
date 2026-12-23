@@ -3,20 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Google Photos for ChatGPT</title>
+    <title>YuanPick</title>
     <script type="module" crossorigin src="./popup.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/ui-CeRVnln5.css">
+    <link rel="stylesheet" crossorigin href="./assets/ui-BOWoc3uc.css">
   </head>
   <body class="popup-body">
     <main class="panel">
       <div class="brand-row">
-        <div class="photos-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-        <div>
-          <h1 data-i18n="appTitle">Google Photos</h1>
-          <p class="subtitle" data-i18n="appSubtitle">for ChatGPT</p>
-        </div>
+        <img src="./icons/48.png" width="42" height="42" alt="">
+        <div><h1>YuanPick</h1><p class="subtitle" data-i18n="appSubtitle"></p></div>
       </div>
-
       <section class="connection-card" aria-labelledby="connection-title">
         <h2 id="connection-title" class="section-title" data-i18n="connectionHeading">Google Photos connection</h2>
         <div class="connection-row">
@@ -45,17 +41,8 @@
       </button>
 
       <nav class="policy-links" aria-label="Policies">
-        <a href="https://github.com/chessyuan/google-photos-for-chatgpt/blob/main/PRIVACY.md" target="_blank" rel="noreferrer" data-i18n="privacyPolicy">Privacy Policy</a>
-        <a href="https://github.com/chessyuan/google-photos-for-chatgpt/blob/main/PRIVACY.zh-CN.md" target="_blank" rel="noreferrer" data-i18n="privacyPolicyChinese">隐私政策（简体中文）</a>
+        <a href="privacy/index.html" target="_blank" rel="noreferrer" data-i18n="privacyPolicy">Privacy policy</a>
       </nav>
-
-      <details>
-        <summary data-i18n="developerTests">Developer tests</summary>
-        <div class="stack">
-          <button id="phase-one" class="secondary" type="button" data-i18n="phaseOne">Open Phase 1 test page</button>
-          <button id="phase-two" class="secondary" type="button" data-i18n="phaseTwo">Run Phase 2 ChatGPT test</button>
-        </div>
-      </details>
     </main>
   </body>
 </html>

@@ -1,4 +1,4 @@
-/* global chrome, document */
+/* global indexedDB, chrome, document */
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -62,10 +62,11 @@ try {
   // Loading an unpacked update can retire a worker from a previous test run.
   // Start the fixture on a worker specifically observed after our reload.
   const setup = await context.newPage()
-  await setup.goto(root + 'test.html')
+  await setup.goto(root + 'picker-finished.html')
   assert.equal((await setup.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_CONFIG' }))).ok, true)
   await setup.evaluate(async () => {
     await chrome.storage.local.clear()
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
     await chrome.storage.session.clear()
   })
   const worker = await reloadWorker(setup)
@@ -83,7 +84,21 @@ try {
   assert.match(await options.locator('#connection-detail').innerText(), /primary@example\.test/)
   assert.deepEqual(await worker.evaluate(() => [globalThis.profileFixture.visible, globalThis.profileFixture.web]), [1, 0])
   const binding = await options.evaluate(async () => (await chrome.storage.local.get('gpfcGoogleWebOAuth')).gpfcGoogleWebOAuth)
-  assert.deepEqual(binding, { provider: 'chrome-profile', accountId: 'fixture-primary' })
+  assert.equal(binding.format, 'gcm-v1')
+  assert.ok(!JSON.stringify(binding).includes('fixture-primary'))
+  const decoded = await options.evaluate(async envelope => {
+    const request = req => new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+    const db = await request(indexedDB.open('yuanpick-local', 1))
+    const key = await request(db.transaction('keys').objectStore('keys').get('binding'))
+    db.close()
+    if (key.extractable) throw Error('Unexpected exportable key')
+    const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(envelope.iv) }, key, new Uint8Array(envelope.ciphertext))
+    return JSON.parse(new TextDecoder().decode(data))
+  }, binding)
+  assert.deepEqual(decoded, { provider: 'chrome-profile', accountId: 'fixture-primary' })
 
   const fresh = await reloadWorker(options)
   await simulateGoogle(fresh, true)

@@ -1,74 +1,37 @@
-# Privacy Policy — Google Photos for ChatGPT
+# YuanPick privacy policy
 
-Last updated December 12, 2026
+Effective 23 December 2026 · Notice 2026-12-23.1 · YuanPick 1.4.0 · Independent open-source extension maintained by chessyuan.
 
-Google Photos for ChatGPT is an independent, open-source browser extension. It is not affiliated with, endorsed by, or sponsored by Google or OpenAI.
+## What you choose
 
-## Summary
+YuanPick adds attachments to a ChatGPT draft. Before any Google account lookup, authorization or Picker warm-up, YuanPick asks you to agree. Refusing or closing the notice blocks access. Consent is recorded on this device and requested again on a material change or after disconnection. It is separate from Google's own authorization screen.
 
-The extension has no custom backend, analytics, advertising, or telemetry. It uses Chrome Identity and Google OAuth to let a user explicitly select images and videos through the Google Photos Picker. Selected media are processed in the browser and are handed to ChatGPT only after the user chooses them. The `scripting` permission reattaches the bundled local content script to already-authorized ChatGPT tabs after extension updates without reloading page drafts.
+Google Photos Picker lets YuanPick read only items you explicitly select in a session. Google supplies identifiers, filenames, dates, media types, dimensions and other available metadata, temporary URLs and the file contents. YuanPick cannot browse the rest of your library. The developer has no collection server, cannot view your library through YuanPick and receives no photos, credentials or conversations. No ads, analytics, tracking or sale of data.
 
-## Google authorization
+## Account and Google requests
 
-New connections prefer the signed-in Chrome profile. When you click the photo button, the extension opens Google's Picker link from the chat in an isolated script. Chrome can route the link to the installed Google Photos web app. If Chrome opens a tab, the extension moves that tab into a compact window. The extension matches the specific link, tab and window for this selection. After Google confirms the selection, the extension can briefly move the finished page to a background tab to close it without another confirmation.
+Chrome Identity can provide the current profile ID and email to identify the connected account and prevent account changes. Email is shown in the extension and is not saved by YuanPick. A separately chosen Google account may use OpenID to return a stable account identifier for same-account renewal. Google receives OAuth requests, account hints, token validation or revocation requests, Picker session operations and downloads. YuanPick does not ask for your Google password. Chrome and Google control their own sign-in state.
 
-The automatically registered content script runs on ChatGPT. When the extension opens its own Picker window, a temporary local script checks whether two fixed reconnect messages are visible. It returns a yes/no result. If Google has no completed selection, the extension can request one fresh link in the same window. This check does not store or transmit page text or photos.
+After consent, opening a supported tab, returning to it or checking the connection can silently renew access and prepare an empty Picker session. This does not select or download photos. YuanPick checks the destination tab, locates upload controls, observes attachment UI changes and looks for specific connection errors in its own Picker window. It does not collect chat history, read draft text for transfer, send a message, or build browsing profiles.
 
-Video download redirects may reach Google's `*.googlevideo.com` CDN. The extension requests host access to that domain family to download selected videos.
+## What reaches OpenAI
 
-- Users can select Chrome-managed authorization for the current profile or use Google's account chooser for another library. Profile mode stores the selected account ID in trusted extension storage. Chrome caches the access token and supplies the current email for display.
-- The extension never asks the user to type a Google password into the extension.
-- The extension requests only `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` for Google Photos access.
-- A web connection without a verified account identifier also requests `openid`. The extension reads the account identifier from Google's UserInfo endpoint to renew the selected account. Chrome-managed authorization uses the existing Chrome profile identifier. The optional renewal check creates, reads and deletes an empty Picker session.
-- This scope permits the extension to create, inspect, and delete Picker sessions and to list only the media items the user selected for a Picker session.
-- The extension does not display OAuth tokens to users, transmit them to a project-controlled server, or write them to repository files, web `localStorage`, or Downloads. Chooser-mode access tokens are short-lived and kept in `chrome.storage.local` restricted to `TRUSTED_CONTEXTS`, with a session copy, so a still-valid login survives a browser restart or extension reload. They are not exposed to the ChatGPT content script.
-- Disconnect clears local authorization state, removes the session token, asks Google's official revoke endpoint to revoke it when chooser mode is active, and stores only a non-sensitive boolean preference so background prewarming remains disabled until the user reconnects.
+Before downloading a batch, YuanPick asks for a separate decision. If you confirm, your browser passes the chosen files, including filenames, file type, date information and any embedded metadata, to the upload controls on chatgpt.com. ChatGPT can start uploading before you send a message, even if the draft is later abandoned. The extension does not send OAuth tokens, Google account identifiers or Picker links to ChatGPT. Uploading can make data available to OpenAI and to others with access to that conversation or workspace.
 
-## Photo data
+Personal ChatGPT content may be used to train models. Only continue in a private destination that excludes training. If using a personal account, turn off “Improve the model for everyone” first and start a new conversation. Keep it off. Never submit feedback about this conversation, share it or use third-party actions. Feedback can make the conversation eligible for training even after opt-out. YuanPick cannot inspect or enforce OpenAI settings, agreements, retention, access or later actions. Cancel if uncertain. See [OpenAI data controls](https://help.openai.com/en/articles/7730893) and [training and feedback](https://help.openai.com/en/articles/5722486).
 
-- The extension accesses only media items returned after the user actively selects them in the official Google Photos Picker.
-- Selected media bytes are downloaded directly from the Google-provided media URL into browser memory.
-- Media bytes are temporarily represented as `Blob` and `File` objects and are handed to the active ChatGPT attachment interface.
-- The extension does not intentionally save selected photos to Downloads or a project-controlled server.
-- The extension does not use selected photos for advertising, analytics, profiling, model training, or any unrelated purpose.
+## Retention and removal
 
-## Temporary extension data
+Native access tokens are cached by Chrome. Web access tokens use trusted, in-memory extension session storage and expire or are replaced. The notice version and a disconnect preference may be kept locally. YuanPick encrypts the connection method, account binding and renewal context with AES-GCM. A non-exportable Web Crypto key stays in the extension’s IndexedDB until disconnect or uninstall. This protects the record, but cannot secure a compromised browser profile. Legacy disk tokens are removed on upgrade. No refresh token or client secret is stored. File bytes are processed in browser memory. YuanPick does not save a media library or write downloads to disk. This does not control browser, operating system or recipient storage.
 
-`chrome.storage.session` may temporarily contain Picker session identifiers, expiration timestamps, polling configuration, window/tab identifiers, transfer metadata, filenames, MIME types, job status, warnings, and performance timestamps. This supports Manifest V3 service-worker recovery and is cleared when the browser session ends.
+Temporary Picker metadata, job state, warnings which may contain filenames and connection status can survive worker sleep in session memory. Terminal jobs release media lists. Job records age out on later cleanup, normally after an hour for completed tasks, or on session reset. Google session deletion is attempted on completion, cancellation, failure or disconnect. If interrupted, server-side expiry may apply.
 
-`chrome.storage.local` stores the explicit disconnect preference and, in chooser mode, the short-lived access token, Google-issued expiry, selected-account identifier and selection timestamp. Tokens retain Google's original lifetime. Expired tokens cannot authorize requests; renewal uses a hidden Google flow only for the verified selected account. If Google requires consent or sign-in, the next user action requests authorization. No storage area contains a refresh token, Client Secret, photo bytes, Google password, or private key. Disconnect removes both copies of the authorization and the account identifier.
+Use Disconnect in the popup or settings to cancel work, remove account binding and consent, clear local access and request revocation where possible. A disconnected preference prevents silent reconnection. Remove any remaining grants at [Google Account connections](https://myaccount.google.com/connections). Uninstall to remove extension-owned local settings. Disconnecting cannot recall uploads. In ChatGPT remove unsent attachments, delete relevant conversations and separately remove any saved files in Library or Space. Check workspace retention rules and [OpenAI file retention](https://help.openai.com/en/articles/8983778).
 
-Web chooser mode can use a one-shot alarm to renew while Chrome is running. The next retry time, failure category and attempt count are stored with the account record. Profile mode requests a token from Chrome on demand. Disconnecting removes the account record and cancels renewal. When a Picker job ends, the extension releases its media list and retains the selected count in its history.
+## Limited Use and contact
 
-## Data sharing
+YuanPick’s use and transfer of information received from Google APIs will adhere to the Google API Services User Data Policy, the Google Photos API User Data and Developer Policy and the Chrome Web Store User Data Policy, including their Limited Use requirements. YuanPick does not authorize use for general model training, advertising, resale, credit decisions or human review outside permitted exceptions. Consent does not waive these restrictions.
 
-The extension communicates with:
+Google and OpenAI process data under their respective policies. Read [Google Privacy](https://policies.google.com/privacy), [OpenAI Privacy](https://openai.com/policies/privacy-policy/), [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), [Google Photos policy](https://developers.google.com/photos/support/api-policy) and [Chrome Limited Use](https://developer.chrome.com/docs/webstore/program-policies/limited-use).
 
-- Google OAuth / Chrome Identity for authorization.
-- `photospicker.googleapis.com` to manage Picker sessions and list the user's explicit selection.
-- Google-provided media hosts to retrieve selected photo bytes.
-- `chatgpt.com` to hand the selected files to the user's active ChatGPT conversation.
-
-The project operator does not receive this data because the project has no backend. Google and OpenAI process data under their own terms and privacy policies.
-
-## Retention and deletion
-
-- Chrome Identity caches profile tokens. The extension keeps chooser tokens in trusted storage. **Disconnect Google Photos** clears both locally.
-- Picker sessions are deleted after completion, cancellation, expiration, or failure when cleanup is available. Google also expires Picker sessions server-side.
-- Photo bytes are held only for the active in-memory transfer and are not retained by the extension after the operation or browser context ends.
-- Temporary `chrome.storage.session` data ends with the browser session.
-- The disconnect preference can be removed by reconnecting or uninstalling the extension.
-
-## Security
-
-The production extension uses Manifest V3 and a local-only extension-page Content Security Policy. It does not load remote executable code. The source code and build output are publicly reviewable in this repository.
-
-Do not post access tokens, private photo links, account information, or personal filenames in a public issue. Report security concerns through the process in [SECURITY.md](SECURITY.md).
-
-## Changes to this policy
-
-Material changes will be documented in the repository and reflected in the “Last updated” date. Changes that affect Google user data use may also require an updated OAuth review before release.
-
-## Contact
-
-For general, non-sensitive questions, open an issue at <https://github.com/chessyuan/google-photos-for-chatgpt/issues>. For security-sensitive reports, follow <https://github.com/chessyuan/google-photos-for-chatgpt/blob/main/SECURITY.md>.
+For general questions contact chessyuan via [support](https://github.com/chessyuan/google-photos-for-chatgpt/issues). Do not post files, account details, private URLs, tokens or messages. Use the [security reporting process](https://github.com/chessyuan/google-photos-for-chatgpt/security/policy) for security concerns. Following an external link contacts that site's operator. The public website host may process normal web request information such as IP address and browser headers. The extension does not upload files to that website.

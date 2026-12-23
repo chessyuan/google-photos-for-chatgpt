@@ -44,7 +44,7 @@ describe('pending selections in the ChatGPT content script', () => {
     const listeners: ((message: unknown, sender: unknown, reply: () => void) => boolean)[] = []
     const sendMessage = vi.fn(async (request: { type: string }) => request.type === 'GET_JOB'
       ? { ok: true, job: current, readyJobs: [first, second] }
-      : { ok: true })
+      : { ok: true, approved: true })
     vi.stubGlobal('chrome', { runtime: { sendMessage, onMessage: { addListener: (listener: typeof listeners[number]) => listeners.push(listener) } } })
 
     await import('./content')

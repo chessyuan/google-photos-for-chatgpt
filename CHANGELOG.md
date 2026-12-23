@@ -1,8 +1,13 @@
 # Changelog / 更新日志
 
-All notable changes to Google Photos for ChatGPT are documented here. Versions follow semantic versioning.
+## 1.4.0 · YuanPick · 2026-12-23 · GitHub release / GitHub 发布版
 
-Google Photos for ChatGPT 的重要变化记录在此，版本号遵循语义化版本。
+- Renamed the extension and supplied independent artwork, English and Chinese UI, light and dark layouts. The repository and unpacked ID remain unchanged.
+- Added versioned permission disclosure before Google access and a separate batch decision before transfer to ChatGPT. Removed activeTab and all shipped developer pages.
+- Migrated persistent Web bearer tokens to session-only handling. Encrypt the minimal same-account binding. Clean up picker jobs and attempt revocation at disconnect.
+- Separated the GitHub build, ID-only Store upload and production configuration. See [sharing restrictions](release/compliance/POLICY.md).
+
+中文说明。更名为 YuanPick，保留原仓库和固定 ID，更新图标及中英文深浅色界面。首次同意后才访问 Google，逐批确认后才下载并交给目标页面。移除 activeTab，令牌不再落盘，账号绑定加密。分离商店草稿、正式配置和 GitHub 包。本次仅通过 GitHub 发布。
 
 ## [1.3.7] - 2026-12-12
 

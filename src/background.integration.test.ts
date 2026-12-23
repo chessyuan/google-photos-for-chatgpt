@@ -15,7 +15,7 @@ vi.mock('./background/google-auth', () => ({
   getGoogleAuthorization: vi.fn(async () => { throw new Error('not connected') }),
   authorizePickerClick: auth.authorizePickerClick,
   checkSilentRenewal: auth.checkSilentRenewal,
-  getGoogleAuthState: vi.fn(), getManifestClientId: vi.fn(), isOAuthConfigured: vi.fn(),
+  getGoogleAuthState: vi.fn(), getManifestClientId: vi.fn(), isOAuthConfigured: vi.fn(() => true),
   prepareGoogleAuthorization: auth.prepareGoogleAuthorization,
 }))
 
@@ -93,7 +93,11 @@ describe('background lifecycle integration', () => {
     }
     vi.stubGlobal('chrome', {
       runtime: { onMessage: runtimeMessage, onConnect: connect, onInstalled: event(), onStartup: event(), sendMessage, getURL: (path: string) => 'chrome-extension://test/' + path },
-      storage: { session: {
+      storage: { local: {
+        setAccessLevel: vi.fn(), remove: vi.fn(),
+        get: vi.fn(async (key: string) => ({ [key]: key === 'yuanpickNotice' ? '2026-12-23.1' : undefined })),
+      }, session: {
+        setAccessLevel: vi.fn(),
         get: vi.fn(async (key: string) => ({ [key]: stored[key] })),
         set: vi.fn(async (values: Record<string, unknown>) => { Object.assign(stored, structuredClone(values)) }),
         remove: vi.fn(async (key: string) => { delete stored[key] }),
@@ -118,9 +122,32 @@ describe('background lifecycle integration', () => {
 
   function request(value: RuntimeRequest, url = 'https://chatgpt.com/') {
     return new Promise<RuntimeResponse>((resolve) => {
-      runtimeMessage.listeners[0]!(value, { tab: { id: 1 } as chrome.tabs.Tab, url }, resolve)
+      runtimeMessage.listeners[0]!(value, { tab: { id: 1 } as chrome.tabs.Tab, url, documentId: 'doc', frameId: 0 }, resolve)
     })
   }
+
+  it('rejects downloads before approval, including attempts to borrow another tab’s permit', async () => {
+    await start(job('ready'))
+    const denied = async (id: number, documentId: string) => {
+      const messages = event<(message: DownloadPortMessage) => void>()
+      const sent: DownloadPortMessage[] = []
+      const port = {
+        name: 'gpfc-download:job', sender: { tab: { id }, frameId: 0, documentId, url: 'https://chatgpt.com/' },
+        onMessage: messages, onDisconnect: event(), postMessage: (m: DownloadPortMessage) => sent.push(m),
+      } as unknown as chrome.runtime.Port
+      connect.listeners[0]!(port)
+      messages.listeners[0]!({ type: 'START_DOWNLOAD' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(sent).toEqual([expect.objectContaining({ type: 'STREAM_ERROR' })])
+    }
+    await denied(1, 'doc')
+    const spy = vi.spyOn(await import('./background/privacy'), 'requestReview').mockResolvedValueOnce(true)
+    await expect(request({ type: 'REVIEW_TRANSFER', jobId: 'job' })).resolves.toMatchObject({ approved: true })
+    expect(spy).toHaveBeenCalledWith(1)
+    await denied(2, 'doc')
+    await denied(1, 'replacement')
+    await expect(request({ type: 'VERIFY_HANDOFF', jobId: 'job' })).resolves.toMatchObject({ approved: false })
+  })
 
   it('checks account reuse only from settings, with two silent lookups and cleanup of the empty session', async () => {
     await start(job('complete'))
@@ -249,7 +276,7 @@ describe('background lifecycle integration', () => {
     const sent: DownloadPortMessage[] = []
     let handoffStatus: string | undefined
     const port = {
-      name: 'gpfc-download:job', sender: { tab: { id: 1 } },
+      name: 'gpfc-download:job', sender: { tab: { id: 1 }, url: 'https://chatgpt.com/', documentId: 'doc', frameId: 0 },
       onMessage: messages, onDisconnect: disconnected,
       postMessage: (message: DownloadPortMessage) => {
         sent.push(message)
@@ -259,6 +286,8 @@ describe('background lifecycle integration', () => {
         }
       },
     } as unknown as chrome.runtime.Port
+    vi.spyOn(await import('./background/privacy'), 'requestReview').mockResolvedValueOnce(true)
+    await expect(request({ type: 'REVIEW_TRANSFER', jobId: 'job' })).resolves.toMatchObject({ approved: true })
     connect.listeners[0]!(port)
     messages.listeners[0]!({ type: 'START_DOWNLOAD' })
     await vi.advanceTimersByTimeAsync(0)
@@ -267,6 +296,7 @@ describe('background lifecycle integration', () => {
     expect(handoffStatus).toBe('attaching')
     expect((await store.getJob('job'))?.sessionId).toBe('session')
     expect(api.deleteSession).not.toHaveBeenCalled()
+    await expect(request({ type: 'VERIFY_HANDOFF', jobId: 'job' })).resolves.toMatchObject({ approved: true })
     await request({ type: 'ATTACH_RESULT', jobId: 'job', result: {
       method: 'file-input', attempted: 1, verified: true, detail: 'attached',
     } })
@@ -500,7 +530,7 @@ describe('background lifecycle integration', () => {
         started()
       }))
     })
-    const disconnecting = request({ type: 'DISCONNECT_AUTH' })
+    const disconnecting = request({ type: 'DISCONNECT_AUTH' }, chrome.runtime.getURL('options.html'))
     await deleting
     try {
       await request({ type: 'WARM_PICKER' })

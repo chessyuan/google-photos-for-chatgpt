@@ -1,9 +1,9 @@
 {
   "name": "google-photos-for-chatgpt",
-  "version": "1.3.7",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
-  "description": "A Chrome extension that lets you pick photos and videos from Google Photos and use them directly in ChatGPT.",
+  "description": "YuanPick — select media from Google Photos and attach it to a ChatGPT draft after review.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -45,7 +45,17 @@
     "test:browser-auth-reuse": "node scripts/browser-auth-reuse-smoke.mjs",
     "test:browser-chrome-profile": "node scripts/browser-chrome-profile-smoke.mjs",
     "test:browser-download": "node scripts/browser-download-smoke.mjs",
-    "verify:dist": "node scripts/verify-dist.mjs"
+    "verify:dist": "node scripts/verify-dist.mjs",
+    "package:github": "node scripts/release.mjs github",
+    "package:first": "node scripts/release.mjs first",
+    "package:store": "node scripts/release.mjs store",
+    "artwork": "node --experimental-strip-types scripts/brand.mjs",
+    "website": "node scripts/website.mjs",
+    "test:browser": "node scripts/browser-suite.mjs",
+    "preflight": "node scripts/preflight.mjs",
+    "test:site": "node scripts/site-smoke.mjs",
+    "audit:deps": "node scripts/dependency-audit.mjs",
+    "test:store-binding": "node scripts/browser-store-binding.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -54,12 +64,16 @@
     "@eslint/js": "10.0.1",
     "@types/chrome": "0.2.6",
     "@types/node": "24.10.13",
-    "eslint": "10.8.1",
+    "eslint": "10.17.0",
+    "fake-indexeddb": "6.2.9",
     "globals": "17.4.0",
     "jsdom": "30.0.1",
+    "jszip": "3.10.2",
+    "playwright": "1.62.1",
+    "sharp": "0.35.5",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.67.0",
-    "vite": "8.2.1",
-    "vitest": "4.1.10"
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.5",
+    "vitest": "4.1.12"
   }
 }

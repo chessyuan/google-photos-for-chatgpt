@@ -111,3 +111,10 @@ export async function deleteJob(jobId: string): Promise<void> {
   jobs.delete(jobId)
   await persistJobs()
 }
+
+export async function forgetJobs(): Promise<void> {
+  await loadJobs()
+  jobs.clear()
+  await persistQueue.catch(() => undefined)
+  await chrome.storage.session.remove(JOB_STORAGE_KEY)
+}

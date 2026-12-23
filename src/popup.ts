@@ -18,8 +18,6 @@ localizeDocument()
 const status = required<HTMLDivElement>('#status')
 const selectButton = required<HTMLButtonElement>('#select-photos')
 const maxItems = required<HTMLInputElement>('#max-items')
-const phaseOne = required<HTMLButtonElement>('#phase-one')
-const phaseTwo = required<HTMLButtonElement>('#phase-two')
 const openOptions = required<HTMLButtonElement>('#open-options')
 const reconnect = required<HTMLButtonElement>('#reconnect')
 const disconnect = required<HTMLButtonElement>('#disconnect')
@@ -54,7 +52,7 @@ function authDetail(state: GoogleAuthState): string {
         state.accountEmail,
       )
     : state.accountSelection === 'google-chooser' && state.authorized
-      ? message('selectedGoogleAccount')
+      ? message('selectedGoogleAccount') + (state.accountSuffix ? ' · ••••' + state.accountSuffix : '')
       : state.authorized
         ? message('currentChromeAccountUnknown')
         : ''
@@ -68,7 +66,7 @@ function renderAuthState(state: GoogleAuthState): void {
   browserAuthorizationSupported = state.reason !== 'unsupported'
   connectionDot.className = 'connection-dot ' + state.status
   reconnect.hidden = !state.authorized && !state.hasSavedConnection
-  disconnect.hidden = reconnect.hidden
+  disconnect.hidden = reconnect.hidden && !state.noticeAccepted
   reconnect.textContent = message(
     state.canChooseProvider || state.accountSelection === 'google-chooser'
       ? 'chooseAnotherAccount'
@@ -89,7 +87,7 @@ function renderAuthState(state: GoogleAuthState): void {
       ? message('selectFromGooglePhotos')
       : message('connectGooglePhotos')
   } else {
-    connectionStatus.textContent = message('connectGooglePhotos')
+    connectionStatus.textContent = message('notConnected')
     connectionDetail.textContent = state.message
     selectButton.textContent = message('connectGooglePhotos')
   }
@@ -155,7 +153,7 @@ async function initialize(): Promise<void> {
       })
       if (response.ok && response.job) showJob(response.job)
       else if (state.connected) setStatus(message('ready'), 'success')
-      else setStatus(state.message)
+      else setStatus(message('howTo'))
     }
     updateButton()
   } catch (error) {
@@ -235,28 +233,6 @@ disconnect.addEventListener('click', () => {
     } finally {
       actionRunning = false
       updateButton()
-    }
-  })()
-})
-
-phaseOne.addEventListener('click', () => {
-  void chrome.tabs.create({ url: chrome.runtime.getURL('test.html') })
-})
-
-phaseTwo.addEventListener('click', () => {
-  void (async () => {
-    if (!activeTabIsChatGPT || activeTabId === undefined) {
-      setStatus(message('openChatGptFirst'), 'error')
-      return
-    }
-    try {
-      const response = (await chrome.tabs.sendMessage(activeTabId, {
-        type: 'RUN_PHASE2',
-      })) as { ok: boolean; detail?: string; error?: string }
-      if (!response.ok) throw new Error(response.error)
-      setStatus('Phase 2: ' + (response.detail ?? ''), 'success')
-    } catch (error) {
-      setStatus(errorMessage(error), 'error')
     }
   })()
 })

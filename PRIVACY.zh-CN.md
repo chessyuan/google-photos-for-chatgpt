@@ -1,74 +1,37 @@
-# 隐私政策 — Google Photos for ChatGPT
+# YuanPick 隐私政策
 
-最后更新于 2026 年 12 月 12 日。
+2026 年 12 月 23 日生效 · 告知版本 2026-12-23.1 · YuanPick 1.4.0 · 由 chessyuan 独立维护的开源扩展。
 
-扩展使用 `scripting` 权限，在更新后向已授权的 ChatGPT 页面重新挂载按钮，也在自己打开的 Google 选图窗口内检查连接错误。下载所选视频时，扩展使用 `https://*.googlevideo.com/*` 网络权限跟随 Google 视频 CDN 跳转。
+## 你可以决定分享什么
 
-Google Photos for ChatGPT 是独立开源浏览器扩展，与 Google 或 OpenAI 不存在隶属、背书、赞助或官方合作关系。
+YuanPick 用于向 ChatGPT 草稿添加附件。查询 Google 账号、授权或预热选择器之前，扩展先征求同意。取消或关闭告知窗口不会授权。同意记录只保存在本机。实质性变更或断开连接后会重新征求同意。Google 自己的授权流程另行进行。
 
-## 摘要
+扩展通过 Google 相册选择器读取你在该会话中主动选中的照片和视频。数据可能包括文件标识、文件名、日期、类型、尺寸、其他可用元数据、临时网址与文件内容。扩展无法浏览其余相册。开发者没有数据收集服务器，无法通过扩展查看你的相册，不接收照片、账号凭据或聊天记录。扩展没有广告、统计、跟踪或数据出售。
 
-本扩展没有自建后端、分析、广告或遥测。它通过 Chrome Identity 和 Google OAuth，让用户在 Google Photos 官方选择器中主动选择照片。只有用户明确选择的照片会在浏览器中处理，并随后交给 ChatGPT。
+## 账号与 Google 请求
 
-## Google 授权
+Chrome Identity 可提供当前账号标识及邮箱，用于识别连接并避免切错账号。扩展只显示邮箱，不保存邮箱。另选 Google 账号时，扩展可通过 OpenID 获取稳定标识，用于同一账号的静默续期。Google 会收到授权请求、账号提示、令牌核对或撤销请求、选择器会话操作和下载请求。扩展不索要 Google 密码。Chrome 和 Google 自行管理登录状态。
 
-首次连接优先使用当前 Chrome 账号。点击相册图标时，扩展通过对话页内的隔离脚本打开 Google 提供的选图链接。Chrome 可以把链接交给已安装的 Google 相册应用。如果 Chrome 打开了普通标签页，扩展会将它移入独立小窗。扩展会核对本次选图的链接、标签页和窗口。Google 确认选片后，扩展可将已完成的选图页短暂移到后台标签页并关闭，避免二次确认。
+同意后，打开支持的页面、返回页面或检查连接时可能静默续期并准备空的选择会话。预热不会选取或下载照片。扩展核对目标标签页、定位上传控件、观察附件界面变化，并在自己打开的选择器窗口中检查特定连接错误。扩展不收集聊天历史、不提取草稿正文进行传输、不发送消息、不建立浏览画像。
 
-自动挂载的内容脚本在 ChatGPT 运行。扩展打开自己的选图窗口时，临时脚本会在本地检查两句固定的重新连接提示是否都已显示，只返回是或否。如果 Google 尚未确认选片，扩展可在原窗口换一次新链接。该检查不会保存或传输网页文字或照片。
+## 交给 OpenAI 的内容
 
-- 用户可以选择 Chrome 托管当前账号授权，或通过 Google 官方账号选择器连接其他相册。Chrome 模式把选定的账号标识写入可信扩展存储。令牌由 Chrome 缓存，界面通过 Chrome 读取当前邮箱并显示。
-- 扩展绝不会要求用户在扩展中输入 Google 密码。
-- Google Photos 权限只有 `https://www.googleapis.com/auth/photospicker.mediaitems.readonly`。
-- 网页授权缺少已验证的账号标识时，扩展还会请求 `openid`，向 Google 的 UserInfo 接口读取账号标识，以便为所选账号续期。Chrome 托管授权使用已有的 Chrome 配置文件账号标识。“检查授权复用”会创建、读取并删除一个空选片会话。
-- 此 scope 允许扩展创建、查询和删除 Picker session，并读取用户在该 Picker session 中明确选择的媒体项目。
-- 扩展不会向普通用户显示 OAuth token，不会把 token 发送到项目自建服务器、写入仓库文件、网页 `localStorage` 或 Downloads。账号选择器的短期 token 保存在限制为 `TRUSTED_CONTEXTS` 的 `chrome.storage.local`，并有会话副本，使尚未过期的登录能跨浏览器重启或扩展重载恢复；ChatGPT content script 无法读取它。
-- “断开 Google 相册”会清理本地授权状态和会话 token；账号选择器模式还会请求 Google 官方 revoke endpoint 撤销 token。扩展只在 `chrome.storage.local` 保存一个非敏感的断开连接布尔偏好，防止重新连接前继续后台预热。
+下载每批文件之前，扩展会单独询问。确认后，浏览器将文件及其文件名、类型、日期信息和内嵌元数据交给 chatgpt.com 的上传控件。即使最终放弃草稿，上传也可能已在发送消息前开始。扩展不把授权令牌、Google 账号标识或选择器链接交给 ChatGPT。OpenAI 以及有权访问该对话或工作区的人可能接触上传的内容。
 
-## 照片数据
+个人版内容可能用于训练模型。仅在确认私密对话排除训练时继续。个人账号需先关闭“为所有人改进模型”，再新建对话并始终保持关闭。不要对该对话提交反馈、与他人分享或调用第三方操作。退出训练后提交反馈仍可能使整个对话被用于训练。扩展无法检查或约束 OpenAI 的设置、协议、保留期限、访问或后续行为。无法确认时请取消。参阅[数据控制](https://help.openai.com/en/articles/7730893)和[模型训练与反馈](https://help.openai.com/en/articles/5722486)。
 
-- 扩展只访问用户在 Google Photos 官方选择器中主动选中并返回的媒体项目。
-- 所选媒体 bytes 从 Google 提供的媒体地址直接进入浏览器内存。
-- 媒体会短暂表示为 `Blob` 和 `File`，然后交给当前 ChatGPT 附件界面。
-- 扩展不会主动把所选照片保存到 Downloads 或项目自建服务器。
-- 扩展不会把照片用于广告、分析、画像、模型训练或与用户操作无关的用途。
+## 保存和删除
 
-## 临时扩展数据
+Chrome 托管原生令牌，网页登录的短期令牌仅保存在受信任的扩展会话内存，到期或续期后替换。本机可保留告知版本和断开偏好。连接方式、账号绑定及续期上下文通过 AES-GCM 加密，不可导出的 Web Crypto 密钥保存在扩展的 IndexedDB 中，直至断开或卸载。加密无法防护已遭控制的浏览器环境。旧版磁盘令牌在升级时清理。扩展不保存刷新令牌或客户端密钥。文件在浏览器内存中处理，扩展不会建立媒体库或将下载文件保存到磁盘。浏览器、操作系统和接收方的存储由各自管理。
 
-`chrome.storage.session` 可能短暂保存 Picker session ID、过期时间、轮询配置、窗口/标签 ID、传输元数据、文件名、MIME type、任务状态、警告和性能时间点，用于 Manifest V3 Service Worker 休眠恢复。浏览器会话结束后这些数据会清空。
+选择元数据、任务状态、可能带文件名的警告、连接状态暂存在会话内存，可跨后台休眠恢复。终止任务时释放媒体列表。已完成任务通常在一小时后的后续清理中移除，或在会话重置时清除。完成、取消、出错或断开时会尝试删除 Google 会话，网络中断时可能需等待服务端过期。
 
-`chrome.storage.local` 保存断开连接偏好，以及账号选择器的短期 token、Google 返回的过期时间、所选账号标识和选择时间。扩展不延长 token 的有效期。过期 token 不能访问 API；只对已验证的同一账号尝试 Google 静默续期。如 Google 要求重新登录或同意授权，会在下次用户操作时发起授权。任何存储区域都不会保存 refresh token、Client Secret、图片 bytes、Google 密码或私钥。断开连接会删除两份授权及账号标识。
+在弹窗或设置中选择“断开 Google 相册”可取消任务、移除账号绑定与同意记录、清除本地访问并尽可能请求撤销授权。保留断开偏好以阻止静默重连。请在 [Google 账号连接](https://myaccount.google.com/connections)中移除剩余授权，卸载可移除本机扩展设置。断开连接无法撤回已上传文件。请在 ChatGPT 中移除草稿附件、删除相关对话，另行删除资料库或 Space 单独保存的文件，并核对工作区保留规则和[文件保留说明](https://help.openai.com/en/articles/8983778)。
 
-网页选择器模式可在 Chrome 运行时通过一次性闹钟续期。下次重试时间、错误类别和次数随账号记录保存。Chrome 托管模式在需要时向 Chrome 取令牌。断开连接会清除账号记录并取消续期。选图任务结束时会释放媒体清单，历史状态保留选择数量。
+## 有限使用与联系方式
 
-## 数据流向
+YuanPick 使用和传输来自 Google API 的信息时将遵守 Google API 服务用户数据政策、Google 相册 API 用户数据和开发者政策、Chrome 网上应用店用户数据政策及其有限使用要求。YuanPick 不授权将这些数据用于通用模型训练、广告、转售、信用决策或允许例外以外的人工查看。用户同意不能豁免这些限制。
 
-扩展会与以下服务通信：
+Google 与 OpenAI 按各自政策处理数据。可查看 [Google 隐私政策](https://policies.google.com/privacy)、[OpenAI 隐私政策](https://openai.com/policies/privacy-policy/)、[Google API 用户数据政策](https://developers.google.com/terms/api-services-user-data-policy)、[Google 相册政策](https://developers.google.com/photos/support/api-policy)及 [Chrome 有限使用政策](https://developer.chrome.com/docs/webstore/program-policies/limited-use)。
 
-- Google OAuth / Chrome Identity：完成授权。
-- `photospicker.googleapis.com`：管理 Picker session 并列出用户明确选择的项目。
-- Google 提供的媒体 host：获取所选照片 bytes。
-- `chatgpt.com`：把所选文件交给用户当前打开的 ChatGPT 对话。
-
-项目维护者不会收到这些数据，因为项目没有自建后端。Google 和 OpenAI 会依据各自条款和隐私政策处理其服务中的数据。
-
-## 保留与删除
-
-- Chrome 托管的令牌由 Chrome Identity 缓存，网页选择器的令牌保存在可信扩展存储中。“断开 Google 相册”会清理两种方式的本地状态。
-- 扩展会在完成、取消、过期或失败后尽力删除 Picker session；Google 也会在服务器端使 session 过期。
-- 图片 bytes 只在当前内存传输期间存在，操作结束或浏览器上下文结束后不会由扩展保留。
-- `chrome.storage.session` 临时数据随浏览器会话结束而清空。
-- 用户重新连接或卸载扩展会移除断开连接偏好的影响。
-
-## 安全
-
-生产扩展使用 Manifest V3 和仅允许本地脚本的扩展页面 Content Security Policy，不加载远程可执行代码。源码和生产构建均可在本仓库公开审查。
-
-请勿在公开 Issue 中粘贴 access token、私人照片链接、账号信息或个人文件名。安全问题请按 [SECURITY.md](SECURITY.md) 报告。
-
-## 政策更新
-
-实质性变化会记录在仓库中，并更新“最后更新”日期。影响 Google 用户数据用途的改动也可能需要在发布前重新完成 OAuth 审核。
-
-## 联系方式
-
-一般非敏感问题可在 <https://github.com/chessyuan/google-photos-for-chatgpt/issues> 提交 Issue。安全敏感问题请查看 <https://github.com/chessyuan/google-photos-for-chatgpt/blob/main/SECURITY.md>。
+一般问题请通过[支持页面](https://github.com/chessyuan/google-photos-for-chatgpt/issues)联系 chessyuan，不要公开文件、账号资料、私人链接、令牌或聊天内容。安全问题请遵循[安全报告流程](https://github.com/chessyuan/google-photos-for-chatgpt/security/policy)。访问外链时会连接到相应网站。公开网站的托管服务可能处理 IP 地址、浏览器请求头等常规访问信息。扩展不会将文件上传到该网站。

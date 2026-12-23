@@ -37,23 +37,33 @@ try {
   assert.equal(id, 'igacbcmbkglkglkindhcpmagafnboolj')
   const page = await context.newPage()
   const root = 'chrome-extension://' + id + '/'
-  await page.goto(root + 'test.html')
+  await page.goto(root + 'picker-finished.html')
+  const service = await context.newCDPSession(page)
+  let version
+  service.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+    for (const v of versions) if (v.scriptURL === root + 'background.js') version = v
+  })
+  await service.send('ServiceWorker.enable')
   const expiry = await page.evaluate(async () => {
     await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
-    await chrome.storage.local.remove('gpfcGoogleAuthDisconnected')
+    await chrome.storage.local.clear()
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
     const expiresAt = Date.now() + 3600_000
-    await chrome.storage.local.set({ gpfcGoogleWebOAuth: {
+    await chrome.storage.session.set({ gpfcGoogleWebOAuth: {
       token: 'synthetic-before-reload', expiresAt, selectedAt: 123, loginHint: 'synthetic-account',
       grantedScopes: ['https://www.googleapis.com/auth/photospicker.mediaitems.readonly'],
     } })
     await chrome.alarms.clear('gpfcGoogleAuthorizationRenewal')
     return expiresAt
   })
-  const restarted = context.waitForEvent('serviceworker', { predicate: (worker) => worker.url() === root + 'background.js', timeout: 15_000 })
-  await page.evaluate(() => chrome.runtime.reload()).catch(() => undefined)
-  const worker = await restarted
+  await waitForState('active worker', () => version?.runningStatus === 'running')
+  await service.send('ServiceWorker.stopWorker', { versionId: version.versionId })
+  await waitForState('worker stop', () => version?.runningStatus === 'stopped')
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_CONFIG' }))
+  await waitForState('worker wake', () => version?.runningStatus === 'running')
+  const worker = context.serviceWorkers().find(sw => sw.url() === root + 'background.js')
   const probe = await context.newPage()
-  await probe.goto(root + 'test.html')
+  await probe.goto(root + 'picker-finished.html')
   await waitForState('alarm restoration', () => probe.evaluate(async (expiry) =>
     (await chrome.alarms.get('gpfcGoogleAuthorizationRenewal'))?.scheduledTime === expiry - 5 * 60_000,
   expiry))
@@ -62,8 +72,8 @@ try {
   // Only Google is simulated. Timers, worker restart, extension UI and both
   // storage areas use Chrome. Exercise a missed expiry and one real retry.
   await worker.evaluate(async () => {
-    const { gpfcGoogleWebOAuth: stored } = await chrome.storage.local.get('gpfcGoogleWebOAuth')
-    await chrome.storage.local.set({ gpfcGoogleWebOAuth: { ...stored, expiresAt: Date.now() - 3600_000 } })
+    const { gpfcGoogleWebOAuth: stored } = await chrome.storage.session.get('gpfcGoogleWebOAuth')
+    await chrome.storage.session.set({ gpfcGoogleWebOAuth: { ...stored, expiresAt: Date.now() - 3600_000 } })
     const modes = []
     globalThis.gpfcTestModes = modes
     let audience
@@ -89,7 +99,7 @@ try {
     await chrome.alarms.create('gpfcGoogleAuthorizationRenewal', { when: Date.now() + 100 })
   })
   await waitForState('retry scheduling', () => probe.evaluate(async () => {
-    const { gpfcGoogleWebOAuth: account } = await chrome.storage.local.get('gpfcGoogleWebOAuth')
+    const { gpfcGoogleWebOAuth: account } = await chrome.storage.session.get('gpfcGoogleWebOAuth')
     const alarm = await chrome.alarms.get('gpfcGoogleAuthorizationRenewal')
     return account.renewalFailure?.code === 'unavailable' && alarm?.scheduledTime === account.renewalFailure.retryAt
   }))
@@ -98,8 +108,9 @@ try {
   await options.locator('#disconnect').waitFor({ state: 'visible' })
   assert.equal(await options.locator('#reconnect').isVisible(), true)
   await waitForState('scheduled same-account recovery', () => probe.evaluate(async () => {
-    const { gpfcGoogleWebOAuth: account } = await chrome.storage.local.get('gpfcGoogleWebOAuth')
+    const { gpfcGoogleWebOAuth: account } = await chrome.storage.session.get('gpfcGoogleWebOAuth')
     const alarm = await chrome.alarms.get('gpfcGoogleAuthorizationRenewal')
+    if ((await chrome.storage.local.get('gpfcGoogleWebOAuth')).gpfcGoogleWebOAuth?.token) throw Error('Disk token')
     return account.token === 'synthetic-after-retry' && alarm?.scheduledTime === account.expiresAt - 5 * 60_000
   }), 90_000)
   assert.deepEqual(await worker.evaluate(() => globalThis.gpfcTestModes), [false, false])

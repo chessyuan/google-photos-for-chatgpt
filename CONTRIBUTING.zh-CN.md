@@ -2,19 +2,19 @@
 
 [English](CONTRIBUTING.md)
 
-感谢你帮助改进 Google Photos for ChatGPT。
+感谢你帮助改进 YuanPick。
 
 ## 提交 Issue 前
 
 - 先搜索已有 Issue。
 - 不要提交 OAuth token、credentials、私人照片 URL、私人文件名或账号数据。
-- 上传失败时，请说明 Phase 1 与 Phase 2 诊断是否通过。
+- 附件添加失败时，请说明是否进入选图或逐批确认界面。
 - 提供 Chrome 版本、扩展版本和经过脱敏的错误信息。
 
 ## 开发流程
 
 1. Fork 仓库并创建范围明确的分支。
-2. 执行 `npm install` 安装依赖。
+2. 执行 `npm ci` 安装依赖。
 3. 如需连接真实 Picker，请按 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 在 `.env.local` 配置你自己的 Chrome Extension OAuth Client；真实账号选择器还需要你自己的 Web OAuth Client。Fork 不应复用维护者的 Google Cloud 项目。
 4. OAuth、Picker 与 ChatGPT 附件链路的改动应保持聚焦。
 5. 行为变化需要增加或更新测试。
@@ -25,7 +25,7 @@
    npm run lint
    npm test
    npm run build
-   npm run verify:dist
+   npm run package:first
    ```
 
 7. 在 Pull Request 中说明用户可见变化和测试证据。

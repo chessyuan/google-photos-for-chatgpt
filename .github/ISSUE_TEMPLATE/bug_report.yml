@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Extension version / 扩展版本
-      placeholder: 1.1.0
+      placeholder: 1.4.0
     validations:
       required: true
   - type: input
@@ -26,6 +26,7 @@ body:
     attributes:
       label: Failure stage / 出错阶段
       options:
+        - Privacy or batch approval / 隐私告知或逐批确认
         - OAuth or account selection / OAuth 或账号选择
         - Picker opening / 打开 Picker
         - Photo selection or Done / 选图或完成

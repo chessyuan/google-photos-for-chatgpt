@@ -1,24 +1,9 @@
-# 安全政策
+# YuanPick 安全说明
 
 [English](SECURITY.md)
 
-## 支持版本
+优先通过 [GitHub 私密漏洞报告](https://github.com/chessyuan/google-photos-for-chatgpt/security/advisories/new)联系。如入口不可用，只在项目公开区询问私密联系方法。报告版本、脱敏复现步骤、预期行为和影响，不发送凭据、私人网址、媒体、聊天、账号标识或原始日志。维护重点为当前版本。旧版可能在磁盘保存授权凭据。
 
-安全修复只应用于最新正式发布版本。
+1.4.0 版的网页令牌只在受信任的会话内存，原生令牌由 Chrome 管理。最小持久绑定用不可导出的 Web Crypto 密钥加密。扩展无媒体存档、刷新令牌、客户端密钥、分析统计或远程执行代码。见[安全边界](release/compliance/DATA-FLOW.md)。
 
-## 报告安全问题
-
-请优先使用本仓库的 GitHub Private vulnerability reporting。不要在公开 Issue 中发布 access token、refresh token、credentials、私人媒体 URL、个人文件名或账号信息。
-
-报告应包含经过脱敏的影响说明、受影响版本、复现步骤和建议修复方式。不要把真实的 Google 或 GitHub 凭据作为 PoC。
-
-## 项目安全模型
-
-- 扩展没有自建后端。
-- Google OAuth 通过 `chrome.identity` 和 Google 官方 OAuth endpoint 完成。
-- 只有用户明确选择的媒体才会进入浏览器内存，并交给当前 ChatGPT 页面。
-- 临时 Picker 状态保存在 `chrome.storage.session`。账号选择器授权保存在限制为 `TRUSTED_CONTEXTS` 的 `chrome.storage.local` 中，并有会话副本；两份 token 都不向 ChatGPT content script 暴露。Token 保留 Google 的有效期，断开连接时删除。静默续期必须具有已验证的账号标识，并验证新 token 属于同一账号。图片 bytes 不会写入该存储。
-- 扩展不包含 Client Secret、refresh token、私钥、分析、遥测或维护者运营的 token 服务。
-- 正式构建的扩展页面 CSP 只允许本地脚本。
-
-完整信任边界和数据流见 [OAuth、隐私与技术原理](docs/OAUTH_PRIVACY_AND_ARCHITECTURE.zh-CN.md)。
+怀疑授权泄露时请断开连接，在 [Google](https://myaccount.google.com/connections) 移除授权，并检查浏览器环境，在接收方另行删除已上传副本。加密无法防护已遭控制的浏览器。扩展不能决定接收方的训练和保留行为。[隐私政策](PRIVACY.zh-CN.md)

@@ -1,3 +1,4 @@
+import { clearBindingKey, openBinding, sealBinding } from './account-binding'
 import {
   AUTH_DISCONNECTED_STORAGE_KEY,
   OAUTH_PLACEHOLDER_PREFIX,
@@ -51,6 +52,8 @@ function isChromeClientConfigured(): boolean {
 }
 
 export function isOAuthConfigured(): boolean {
+  const expected = (globalThis as typeof globalThis & { __YUANPICK_ITEM_ID__?: string }).__YUANPICK_ITEM_ID__
+  if (expected && chrome.runtime.id !== expected) return false
   return isChromeClientConfigured() || isGoogleAccountChooserConfigured()
 }
 
@@ -126,6 +129,7 @@ export interface GoogleAuthorization {
   accountEmail?: string
   accountKey?: string
   hasRenewalHint?: boolean
+  accountSuffix?: string
   provider: 'chrome-profile' | 'google-chooser'
 }
 
@@ -255,7 +259,9 @@ export async function requireChromeProfile(expectedId?: string): Promise<ChromeP
 
 async function readConnectionCopy(area: chrome.storage.StorageArea): Promise<SavedConnection | undefined> {
   const values = await area.get(WEB_OAUTH_STORAGE_KEY)
-  return values[WEB_OAUTH_STORAGE_KEY] as SavedConnection | undefined
+  const value: unknown = values[WEB_OAUTH_STORAGE_KEY]
+  if (value && area === chrome.storage.local) return await openBinding(value) as SavedConnection
+  return value as SavedConnection | undefined
 }
 
 async function restrictLocalStorage(): Promise<void> {
@@ -265,17 +271,31 @@ async function restrictLocalStorage(): Promise<void> {
   restrictedLocalStorage = area
 }
 
+// The browser manages native grants. Web bearer tokens live exclusively in
+// storage.session. Persist an allowlisted account binding for prompt=none,
+// never a copy of the authorization object or an email.
+function bindingOnly(saved: SavedConnection) {
+  if (isProfileBinding(saved)) return { provider: saved.provider, accountId: saved.accountId }
+  return {
+    loginHint: saved.loginHint, selectedAt: saved.selectedAt,
+    grantedScopes: saved.grantedScopes.filter(scope => scope === PICKER_SCOPE || scope === 'openid'),
+    expiresAt: 0,
+  }
+}
+
+async function currentConnection(): Promise<SavedConnection | undefined> {
+  const persisted = await readConnectionCopy(chrome.storage.local)
+  if (isProfileBinding(persisted)) return persisted
+  const memory = await readConnectionCopy(chrome.storage.session)
+  if (memory && !isProfileBinding(memory) && (!persisted || memory.selectedAt === persisted.selectedAt)) return memory
+  if (persisted) return { ...persisted, token: '', expiresAt: 0 }
+  return undefined
+}
+
 async function readSavedConnection(): Promise<SavedConnection | undefined> {
   return withConnectionStorageLock(async () => {
     await restrictLocalStorage()
-    const persisted = await readConnectionCopy(chrome.storage.local)
-    if (persisted) return persisted
-    const legacy = await readConnectionCopy(chrome.storage.session)
-    if (!isProfileBinding(legacy) && legacy?.token && legacy.expiresAt > Date.now() + 30_000) {
-      normalizeWebAuthorization(legacy)
-      await chrome.storage.local.set({ [WEB_OAUTH_STORAGE_KEY]: legacy })
-    }
-    return legacy
+    return currentConnection()
   })
 }
 
@@ -286,13 +306,20 @@ async function readStoredWebAuthorization(): Promise<StoredWebAuthorization | un
 
 async function storeConnection(stored: SavedConnection): Promise<void> {
   await restrictLocalStorage()
-  await chrome.storage.local.set({ [WEB_OAUTH_STORAGE_KEY]: stored })
-  try {
-    await chrome.storage.session.set({ [WEB_OAUTH_STORAGE_KEY]: stored })
-  } catch {
-    // Local storage has the committed connection. Drop any previous session
-    // copy when a large Picker transfer leaves too little cache space.
+  if (isProfileBinding(stored)) {
+    await chrome.storage.local.set({ [WEB_OAUTH_STORAGE_KEY]: await sealBinding(bindingOnly(stored)) })
     await chrome.storage.session.remove(WEB_OAUTH_STORAGE_KEY)
+    return
+  }
+  // A quota failure must never spill a bearer token to disk.
+  const previous = await readConnectionCopy(chrome.storage.session)
+  await chrome.storage.session.set({ [WEB_OAUTH_STORAGE_KEY]: stored })
+  try {
+    await chrome.storage.local.set({ [WEB_OAUTH_STORAGE_KEY]: await sealBinding(bindingOnly(stored)) })
+  } catch (error) {
+    if (previous) await chrome.storage.session.set({ [WEB_OAUTH_STORAGE_KEY]: previous })
+    else await chrome.storage.session.remove(WEB_OAUTH_STORAGE_KEY)
+    throw error
   }
 }
 
@@ -305,7 +332,7 @@ async function updateCurrentWebAuthorization(
 ): Promise<boolean> {
   return withConnectionStorageLock(async () => {
     if (generation !== authorizationGeneration) return false
-    const current = await readConnectionCopy(chrome.storage.local) ?? await readConnectionCopy(chrome.storage.session)
+    const current = await currentConnection()
     if (!current || isProfileBinding(current) || current.token !== expected.token || current.selectedAt !== expected.selectedAt ||
       current.expiresAt !== expected.expiresAt || generation !== authorizationGeneration) return false
     await storeConnection({ ...current, ...changes })
@@ -329,11 +356,12 @@ async function writeConnection(
 async function clearSavedConnection(token?: string): Promise<void> {
   await withConnectionStorageLock(async () => {
     if (token) {
-      const current = await readConnectionCopy(chrome.storage.local) ?? await readConnectionCopy(chrome.storage.session)
+      const current = await currentConnection()
       if (isProfileBinding(current) || current?.token !== token) return
     }
     await chrome.storage.session.remove(WEB_OAUTH_STORAGE_KEY)
     await chrome.storage.local.remove(WEB_OAUTH_STORAGE_KEY)
+    await clearBindingKey()
   })
 }
 
@@ -407,7 +435,7 @@ function nextMaintenanceTime(stored: StoredWebAuthorization): number | undefined
 
 export async function prepareGoogleAuthorization(): Promise<number | undefined> {
   const generation = authorizationGeneration
-  if (!isGoogleAccountChooserConfigured() || interactiveAuthorization || await explicitDisconnectRequested()) return undefined
+  if (!isOAuthConfigured() || !isGoogleAccountChooserConfigured() || interactiveAuthorization || await explicitDisconnectRequested()) return undefined
   let stored = await readStoredWebAuthorization()
   if (!stored || generation !== authorizationGeneration) return undefined
   if (stored.token && stored.expiresAt > Date.now() + 30_000 && !stored.loginHint) {
@@ -452,14 +480,17 @@ function normalizeWebAuthorization(
     grantedScopes: [...stored.grantedScopes],
     accountKey: 'chooser:' + stored.selectedAt,
     hasRenewalHint: Boolean(stored.loginHint),
+    accountSuffix: stored.loginHint?.slice(-4),
     provider: 'google-chooser',
   }
 }
 
 function oauthResponseParameters(url: URL): URLSearchParams {
   const fragment = new URLSearchParams(url.hash.replace(/^#/, ''))
-  if (fragment.size > 0) return fragment
-  return url.searchParams
+  if (url.search || ['state', 'access_token', 'scope', 'expires_in', 'error'].some(key => fragment.getAll(key).length > 1)) {
+    throw new GoogleAuthError('failed', publicMessage('failed'))
+  }
+  return fragment
 }
 
 async function readTokenAccountHint(token: string, scopes: string[]): Promise<string | undefined> {
@@ -468,10 +499,11 @@ async function readTokenAccountHint(token: string, scopes: string[]): Promise<st
   try {
     // UserInfo is CORS-enabled and receives only the token issued by Google's
     // checked OAuth redirect. Pre-existing Photos-only grants use their original check.
-    const endpoint = hasOpenId ? 'https://openidconnect.googleapis.com/v1/userinfo' :
-      'https://oauth2.googleapis.com/tokeninfo?' + new URLSearchParams({ access_token: token })
+    const endpoint = hasOpenId ? 'https://openidconnect.googleapis.com/v1/userinfo' : 'https://oauth2.googleapis.com/tokeninfo'
     const info = await fetch(endpoint, {
       headers: hasOpenId ? { Authorization: 'Bearer ' + token } : undefined,
+      method: hasOpenId ? 'GET' : 'POST',
+      body: hasOpenId ? undefined : new URLSearchParams({ access_token: token }),
       signal: AbortSignal.timeout(3000), cache: 'no-store', credentials: 'omit', redirect: 'error',
     })
     if (info.status === 408 || info.status === 429 || info.status >= 500) {
@@ -541,7 +573,7 @@ async function authorizeWithGoogleAccountChooser(
 
   const resultUrl = new URL(redirectedTo)
   const redirectUrl = new URL(redirectUri)
-  if (resultUrl.origin !== redirectUrl.origin || resultUrl.pathname !== redirectUrl.pathname) {
+  if (resultUrl.username || resultUrl.password || resultUrl.origin !== redirectUrl.origin || resultUrl.pathname !== redirectUrl.pathname) {
     throw new GoogleAuthError(
       'failed',
       publicMessage('failed'),
@@ -571,7 +603,7 @@ async function authorizeWithGoogleAccountChooser(
     .split(/\s+/)
     .filter(Boolean)
   const expiresIn = Number(response.get('expires_in'))
-  if (!token || !Number.isFinite(expiresIn) || expiresIn <= 0) {
+  if (!token || !Number.isSafeInteger(expiresIn) || expiresIn <= 0 || expiresIn > 86400) {
     throw new GoogleAuthError(
       'failed',
       publicMessage('failed'),
@@ -867,14 +899,24 @@ export async function disconnectGooglePhotos(): Promise<void> {
   interactiveAuthorization = undefined
   silentWebAuthorization = undefined
   await setExplicitDisconnect(true)
-  const authorization = await readStoredWebAuthorization()
+  // A damaged or unavailable key must not prevent local disconnection.
+  const connection = await readSavedConnection().catch(() => undefined)
+  let revokeToken: string | undefined
+  if (isProfileBinding(connection) && isChromeClientConfigured()) {
+    // Only the previously bound Chrome account. Never prompt to revoke.
+    try {
+      await requireChromeProfile(connection.accountId)
+      const grant = await chrome.identity.getAuthToken({ interactive: false, account: { id: connection.accountId }, scopes: [PICKER_SCOPE] })
+      revokeToken = typeof grant === 'string' ? grant : grant?.token
+    } catch { /* The user can still remove access in their Google Account. */ }
+  } else if (!isProfileBinding(connection)) revokeToken = connection?.token
   await clearSavedConnection()
-  if (authorization?.token) {
+  if (revokeToken) {
     try {
       await fetch('https://oauth2.googleapis.com/revoke', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ token: authorization.token }),
+        body: new URLSearchParams({ token: revokeToken }), credentials: 'omit', redirect: 'error', cache: 'no-store',
         signal: AbortSignal.timeout(3000),
       })
     } catch {
@@ -916,6 +958,7 @@ export async function getGoogleAuthState(): Promise<GoogleAuthState> {
     const authorization = await getGoogleAuthorization(false)
     const account = {
       accountEmail: authorization.accountEmail,
+      accountSuffix: authorization.accountSuffix,
       accountKey: authorization.accountKey,
       canChooseProvider,
       accountSelection: authorization.provider,
@@ -988,6 +1031,17 @@ export async function getGoogleAuthState(): Promise<GoogleAuthState> {
   }
 }
 
+function googleRequest(input: string, init: RequestInit, headers: Headers) {
+  const url = new URL(input)
+  const media = url.origin === 'https://lh3.googleusercontent.com'
+  if ((!media && url.origin !== 'https://photospicker.googleapis.com') || url.username || url.password) {
+    throw new UserFacingError('Untrusted Google media or API address.')
+  }
+  // Fetch strips Authorization on a cross-origin CDN redirect. The extension
+  // CSP restricts the redirect destinations. Picker JSON must never redirect.
+  return fetch(input, { ...init, headers, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: media ? 'follow' : 'error' })
+}
+
 export async function authorizedFetch(
   input: string,
   init: RequestInit = {},
@@ -999,7 +1053,7 @@ export async function authorizedFetch(
   const run = () => {
     const headers = new Headers(init.headers)
     headers.set('Authorization', 'Bearer ' + token)
-    return fetch(input, { ...init, headers })
+    return googleRequest(input, init, headers)
   }
 
   let response = await run()
@@ -1037,7 +1091,7 @@ export async function createAuthorizedFetchSession(
     const run = (accessToken: string) => {
       const headers = new Headers(init.headers)
       headers.set('Authorization', 'Bearer ' + accessToken)
-      return fetch(input, { ...init, headers })
+      return googleRequest(input, init, headers)
     }
 
     const requestToken = token

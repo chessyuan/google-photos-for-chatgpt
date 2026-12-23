@@ -95,6 +95,57 @@ function job(items: PickedMediaItem[]): PickerJob {
 }
 
 describe('streamJobToPort', () => {
+  it('rejects an image over 20 MiB from the Content-Length before sending a chunk', async () => {
+    const { port, messages } = testPort()
+    const result = await streamJobToPort(port, job([item('image/jpeg')]), false, undefined,
+      async () => new Response(new Uint8Array([1]), { headers: { 'content-length': String(20 * 1024 * 1024 + 1) } }))
+    expect(result).toMatchObject({ downloaded: 0, skipped: [expect.stringContaining('20 MB')] })
+    expect(messages.some(m => m.type === 'FILE_CHUNK' || m.type === 'FILE_END')).toBe(false)
+  })
+
+  it('enforces a 20 MiB image limit when the server omits Content-Length', async () => {
+    const { port, messages } = testPort()
+    const result = await streamJobToPort(port, job([item('image/jpeg')]), true, undefined,
+      async () => new Response(new ReadableStream({ start(c) {
+        c.enqueue(new Uint8Array(20 * 1024 * 1024))
+        c.enqueue(new Uint8Array(1))
+        c.close()
+      } })))
+    expect(result).toMatchObject({ downloaded: 0, skipped: [expect.stringContaining('20 MB')] })
+    expect(messages.some(m => m.type === 'FILE_BLOB')).toBe(false)
+  })
+
+  it('delivers exactly 200 MiB across ten files and refuses the next byte', async () => {
+    const entries = Array.from({ length: 11 }, (_, n) => {
+      const photo = item('image/jpeg')
+      photo.id = 'photo-' + n
+      photo.mediaFile!.baseUrl += '/' + n
+      return photo
+    })
+    let delivered = 0
+    let finish!: () => void
+    const ten = new Promise<void>(done => { finish = done })
+    const { port } = testPort()
+    port.postMessage = (msg: DownloadPortMessage) => {
+      if (msg.type !== 'FILE_BLOB') return
+      delivered += msg.size
+      if (delivered === 200 * 1024 * 1024) finish()
+    }
+    const chunk = new Uint8Array(1024 * 1024)
+    const result = await streamJobToPort(port, job(entries), true, undefined, async url => {
+      if (url.endsWith('/10=d')) {
+        await ten
+        return new Response(new Uint8Array(1))
+      }
+      return new Response(new ReadableStream({ start(c) {
+        for (let n = 0; n < 20; n++) c.enqueue(chunk)
+        c.close()
+      } }))
+    })
+    expect(delivered).toBe(200 * 1024 * 1024)
+    expect(result).toEqual({ downloaded: 10, skipped: [expect.stringContaining('200 MB')] })
+  })
+
   it.each([false, true])('distinguishes video network failures when CDN permission is %s', async (allowed) => {
     const video = item('video/mp4')
     video.type = 'VIDEO'

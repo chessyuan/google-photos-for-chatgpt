@@ -1,3 +1,6 @@
+import { webcrypto } from 'node:crypto'
+import 'fake-indexeddb/auto'
+import { openBinding, sealBinding } from './account-binding'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   authorizedFetch,
@@ -35,6 +38,7 @@ describe('Google authorization state', () => {
   let clearAllCachedAuthTokens: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
+    vi.stubGlobal('crypto', webcrypto)
     localStorage = {}
     sessionStorage = {}
     getAuthToken = vi.fn()
@@ -78,6 +82,8 @@ describe('Google authorization state', () => {
   })
 
   afterEach(() => {
+    expect(JSON.stringify(localStorage)).not.toMatch(/"token":|access_token|refresh_token|accountId|loginHint/)
+
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -122,6 +128,37 @@ describe('Google authorization state', () => {
       scopes: [PICKER_SCOPE],
       account: { id: 'gaia-primary' },
     })
+  })
+
+  it('never sends a bearer credential to an arbitrary media or redirect origin', async () => {
+    getAuthToken.mockResolvedValue(authorization('native-token'))
+    for (const url of ['http://lh3.googleusercontent.com/x', 'https://lh3.googleusercontent.com.example.test/', 'https://example.test/', 'https://cdn.googlevideo.com/']) {
+      await expect(authorizedFetch(url)).rejects.toThrow('Untrusted')
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it.each(['wrong', 'duplicate', 'query'])('rejects a %s OAuth state and never stores the response', async attack => {
+    chooserLogin()
+    delete sessionStorage[WEB_OAUTH_STORAGE_KEY]
+    chrome.identity.launchWebAuthFlow = vi.fn(async ({ url }) => {
+      const state = new URL(url).searchParams.get('state')!
+      const params = new URLSearchParams({ state: attack === 'wrong' ? 'wrong' : state, access_token: 'fixture', scope: PICKER_SCOPE, expires_in: '3600' })
+      if (attack === 'duplicate') params.append('state', state)
+      return chrome.identity.getRedirectURL() + (attack === 'query' ? '?' : '#') + params
+    })
+    await expect(connectGooglePhotos(true)).rejects.toMatchObject({ code: 'failed' })
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toBeUndefined()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('fails closed on session quota errors without persisting the access token', async () => {
+    chooserLogin()
+    delete sessionStorage[WEB_OAUTH_STORAGE_KEY]
+    chrome.storage.session.set = vi.fn().mockRejectedValue(new Error('quota'))
+    await expect(connectGooglePhotos(true)).rejects.toThrow()
+    expect(chrome.storage.local.set).not.toHaveBeenCalled()
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toBeUndefined()
   })
 
   it('uses the official Google account chooser when a Web OAuth client is configured', async () => {
@@ -199,7 +236,7 @@ describe('Google authorization state', () => {
       expiresAt: Date.now() + 3600_000, selectedAt: 12345,
       loginHint: 'account-original', ...overrides,
     }
-    localStorage[WEB_OAUTH_STORAGE_KEY] = stored
+    sessionStorage[WEB_OAUTH_STORAGE_KEY] = stored
     return stored
   }
 
@@ -213,7 +250,7 @@ describe('Google authorization state', () => {
 
   it('shares a single visible sign-in between simultaneous user actions', async () => {
     chooserLogin()
-    delete localStorage[WEB_OAUTH_STORAGE_KEY]
+    delete sessionStorage[WEB_OAUTH_STORAGE_KEY]
     const actions = await Promise.allSettled([
       getAccessTokenForUserAction(), getAccessTokenForUserAction(), connectGooglePhotos(),
     ])
@@ -242,13 +279,13 @@ describe('Google authorization state', () => {
     })
     vi.stubGlobal('fetch', info)
     await getAccessTokenForUserAction()
-    await vi.waitFor(() => expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ loginHint: 'selected-secondary' }))
+    await vi.waitFor(() => expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ loginHint: 'selected-secondary' }))
     const first = new URL(launch.mock.calls[0]![0].url).searchParams
     expect(launch.mock.calls[0]![0].interactive).toBe(true)
     expect(first.has('prompt')).toBe(false)
     expect(first.get('scope')?.split(' ')).toEqual([PICKER_SCOPE, 'openid'])
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).not.toMatchObject({ selectedAt: previous.selectedAt })
-    Object.assign(localStorage[WEB_OAUTH_STORAGE_KEY]!, { expiresAt: 0 })
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).not.toMatchObject({ selectedAt: previous.selectedAt })
+    Object.assign(sessionStorage[WEB_OAUTH_STORAGE_KEY]!, { expiresAt: 0 })
     sessionStorage = {}
     vi.resetModules()
     await (await import('./google-auth')).getAccessTokenForUserAction()
@@ -270,7 +307,7 @@ describe('Google authorization state', () => {
 
   it('keeps interactive recovery available after silently restoring a native grant with no saved provider', async () => {
     chooserLogin()
-    delete localStorage[WEB_OAUTH_STORAGE_KEY]
+    delete sessionStorage[WEB_OAUTH_STORAGE_KEY]
     signedInProfile()
     const click = await authorizePickerClick()
     expect(getAuthToken.mock.calls.map(([details]) => details.interactive)).toEqual([false])
@@ -281,7 +318,7 @@ describe('Google authorization state', () => {
 
   it('does not turn an offline native grant check into a sign-in window', async () => {
     chooserLogin()
-    delete localStorage[WEB_OAUTH_STORAGE_KEY]
+    delete sessionStorage[WEB_OAUTH_STORAGE_KEY]
     signedInProfile()
     getAuthToken.mockRejectedValue(new Error('Network connection failed'))
     await expect(getAccessTokenForUserAction()).rejects.toMatchObject({ code: 'unavailable' })
@@ -312,14 +349,14 @@ describe('Google authorization state', () => {
 
   it('uses the signed-in Chrome account on the first ordinary click and remembers it across worker restarts', async () => {
     chooserLogin()
-    delete localStorage[WEB_OAUTH_STORAGE_KEY]
+    delete sessionStorage[WEB_OAUTH_STORAGE_KEY]
     signedInProfile()
     getAuthToken.mockRejectedValueOnce(new Error('OAuth2 not granted or revoked.'))
     await expect(getGoogleAuthState()).resolves.toMatchObject({ authorized: false })
     expect(getAuthToken).not.toHaveBeenCalled()
     await expect(getAccessTokenForUserAction()).resolves.toBe('native-token')
     expect(getAuthToken.mock.calls.map(([details]) => details.interactive)).toEqual([false, true])
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({ provider: 'chrome-profile', accountId: 'primary-account' })
+    expect(await openBinding(localStorage[WEB_OAUTH_STORAGE_KEY])).toEqual({ provider: 'chrome-profile', accountId: 'primary-account' })
     sessionStorage = {}
     vi.resetModules()
     await expect((await import('./google-auth')).getAccessTokenForUserAction()).resolves.toBe('native-token')
@@ -337,7 +374,7 @@ describe('Google authorization state', () => {
     await expect(getAccessTokenForUserAction()).resolves.toBe(original.token)
     await expect(getAccessTokenForUserAction()).resolves.toBe('native-token')
     expect(getAuthToken.mock.calls.every(([details]) => !details.interactive)).toBe(true)
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({ provider: 'chrome-profile', accountId: 'account-original' })
+    expect(await openBinding(localStorage[WEB_OAUTH_STORAGE_KEY])).toEqual({ provider: 'chrome-profile', accountId: 'account-original' })
   })
 
   it('keeps the chosen Chrome account across cold starts and renews on demand without web login', async () => {
@@ -347,7 +384,7 @@ describe('Google authorization state', () => {
     await connectGooglePhotos(true, 'chrome-profile')
     expect(getAuthToken.mock.calls.map(([details]) => details.interactive)).toEqual([false, true])
     expect(JSON.stringify([localStorage, sessionStorage])).not.toMatch(/native-token|saved-token|primary@example/)
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['Date'] }) // Keep the IndexedDB task queue live.
     for (let day = 1; day <= 14; day++) {
       vi.setSystemTime(Date.now() + 86400_000)
       sessionStorage = {}
@@ -367,7 +404,7 @@ describe('Google authorization state', () => {
     signedInProfile()
     getAuthToken.mockRejectedValueOnce(new Error('no token')).mockRejectedValueOnce(new Error('user cancelled'))
     await expect(connectGooglePhotos(true, 'chrome-profile')).rejects.toMatchObject({ code: 'cancelled' })
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual(original)
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toEqual(original)
     await connectGooglePhotos(true, 'chrome-profile')
     vi.mocked(chrome.identity.launchWebAuthFlow).mockRejectedValueOnce(new Error('user cancelled'))
     await expect(connectGooglePhotos(true)).rejects.toMatchObject({ code: 'cancelled' })
@@ -386,7 +423,7 @@ describe('Google authorization state', () => {
       await expect(getGoogleAuthState()).resolves.toMatchObject({ authorized: false, hasSavedConnection: true })
       vi.mocked(chrome.identity.launchWebAuthFlow).mockRejectedValueOnce(new Error('user cancelled'))
       await expect(getAccessTokenForUserAction()).rejects.toMatchObject({ code: 'cancelled' })
-      expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({ provider: 'chrome-profile', accountId: 'primary-account' })
+      expect(await openBinding(localStorage[WEB_OAUTH_STORAGE_KEY])).toEqual({ provider: 'chrome-profile', accountId: 'primary-account' })
     }
     expect(getAuthToken).not.toHaveBeenCalled()
     expect(vi.mocked(chrome.identity.launchWebAuthFlow).mock.calls.map(([flow]) => flow.interactive)).toEqual([true, true])
@@ -417,7 +454,7 @@ describe('Google authorization state', () => {
     await connectGooglePhotos(true, 'chrome-profile')
     signedInProfile('changed-profile')
     await expect(getAccessTokenForUserAction()).rejects.toMatchObject({ code: 'expired' })
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({ provider: 'chrome-profile', accountId: 'original-profile' })
+    expect(await openBinding(localStorage[WEB_OAUTH_STORAGE_KEY])).toEqual({ provider: 'chrome-profile', accountId: 'original-profile' })
   })
 
   it('treats an empty native token as a request for consent on the current click', async () => {
@@ -442,7 +479,7 @@ describe('Google authorization state', () => {
 
   it('does not prompt twice if the first step of the click already opened Google', async () => {
     chooserLogin()
-    delete localStorage[WEB_OAUTH_STORAGE_KEY]
+    delete sessionStorage[WEB_OAUTH_STORAGE_KEY]
     const click = await authorizePickerClick()
     await expect(click.recover(new ApiError(401, 'rejected'))).rejects.toThrow('rejected')
     expect(chrome.identity.launchWebAuthFlow).toHaveBeenCalledOnce()
@@ -459,7 +496,7 @@ describe('Google authorization state', () => {
     const params = new URL(launch.mock.calls[1]![0].url).searchParams
     expect(params.get('login_hint')).toBe(original.loginHint)
     expect(params.has('prompt')).toBe(false)
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ loginHint: original.loginHint, token: original.token })
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ loginHint: original.loginHint, token: original.token })
   })
 
   it('refreshes a native 401 once through Chrome and never retries an old session under a new account', async () => {
@@ -471,13 +508,13 @@ describe('Google authorization state', () => {
       .mockResolvedValueOnce(new Response(null, { status: 200 }))
     vi.stubGlobal('fetch', network)
     getAuthToken.mockResolvedValueOnce(authorization('replacement'))
-    await expect(session('https://example.test')).resolves.toMatchObject({ status: 200 })
+    await expect(session('https://photospicker.googleapis.com/v1/sessions')).resolves.toMatchObject({ status: 200 })
     expect(removeCachedAuthToken).toHaveBeenCalledWith({ token: 'native-token' })
     expect(chrome.identity.launchWebAuthFlow).not.toHaveBeenCalled()
     expect(getAuthToken.mock.calls.every(([details]) => !details.interactive)).toBe(true)
     let finish!: (response: Response) => void
     network.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve }))
-    const late = session('https://example.test')
+    const late = session('https://photospicker.googleapis.com/v1/sessions')
     await connectGooglePhotos(true)
     finish(new Response(null, { status: 401 }))
     await expect(late).rejects.toMatchObject({ code: 'required' })
@@ -540,12 +577,12 @@ describe('Google authorization state', () => {
       if (failure === 'verification offline') vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })))
       await expect(getAccessTokenForUserAction()).rejects.toMatchObject({ code: 'unavailable' })
       expect(launch.mock.calls.map(([flow]) => flow.interactive)).toEqual([false])
-      expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ loginHint: 'account-original' })
+      expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ loginHint: 'account-original' })
     },
   )
 
   it('backs off after a network failure across worker restarts and recovers before expiry', async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['Date'] }) // Keep the IndexedDB task queue live.
     const now = Date.now()
     const expiresAt = now + 4 * 60_000
     chooserLogin({ expiresAt })
@@ -594,7 +631,7 @@ describe('Google authorization state', () => {
     expect(launch.mock.calls.map(([flow]) => flow.interactive)).toEqual([false, true])
   })
 
-  it('restores a still-valid chooser login after session storage is cleared', async () => {
+  it('restores the chooser binding after clearing memory, renewing instead of persisting a token', async () => {
     chooserLogin()
     await expect(getGoogleAuthorization(false)).resolves.toMatchObject({
       token: 'saved-token', accountKey: 'chooser:12345',
@@ -602,6 +639,10 @@ describe('Google authorization state', () => {
     expect(chrome.storage.local.setAccessLevel).toHaveBeenCalledWith({ accessLevel: 'TRUSTED_CONTEXTS' })
     expect(chrome.identity.launchWebAuthFlow).not.toHaveBeenCalled()
     expect(fetch).not.toHaveBeenCalled()
+    localStorage[WEB_OAUTH_STORAGE_KEY] = await sealBinding({ loginHint: 'account-original', selectedAt: 12345, grantedScopes: [PICKER_SCOPE], expiresAt: 0 })
+    sessionStorage = {}
+    await expect(getGoogleAuthorization(false)).resolves.toMatchObject({ token: 'renewed-token', accountKey: 'chooser:12345' })
+    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).not.toHaveProperty('token')
   })
 
   it('migrates a valid legacy session token without asking for another login', async () => {
@@ -609,7 +650,8 @@ describe('Google authorization state', () => {
     delete localStorage[WEB_OAUTH_STORAGE_KEY]
     sessionStorage[WEB_OAUTH_STORAGE_KEY] = stored
     await expect(getGoogleAuthorization(false)).resolves.toMatchObject({ token: 'saved-token' })
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual(stored)
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toEqual(stored)
+    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toBeUndefined()
     expect(chrome.identity.launchWebAuthFlow).not.toHaveBeenCalled()
   })
 
@@ -618,7 +660,7 @@ describe('Google authorization state', () => {
     delete localStorage[WEB_OAUTH_STORAGE_KEY]
     sessionStorage[WEB_OAUTH_STORAGE_KEY] = stored
     await expect(getGoogleAuthorization(false)).resolves.toMatchObject({ token: 'saved-token' })
-    await vi.waitFor(() => expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({
+    await vi.waitFor(() => expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({
       token: 'saved-token', loginHint: 'account-original', selectedAt: 12345,
     }))
     expect(chrome.identity.launchWebAuthFlow).not.toHaveBeenCalled()
@@ -638,7 +680,7 @@ describe('Google authorization state', () => {
     expect(url.searchParams.get('prompt')).toBe('none')
     expect(url.searchParams.get('login_hint')).toBe('account-original')
     expect(url.searchParams.get('scope')).toBe(PICKER_SCOPE)
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ token: 'renewed-token', selectedAt: 12345 })
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ token: 'renewed-token', selectedAt: 12345 })
   })
 
   it('renews the same account silently before the access token expires', async () => {
@@ -650,7 +692,7 @@ describe('Google authorization state', () => {
     expect(other).toBeGreaterThan(Date.now() + 50 * 60_000)
     expect(chrome.identity.launchWebAuthFlow).toHaveBeenCalledTimes(1)
     expect(vi.mocked(chrome.identity.launchWebAuthFlow).mock.calls[0]![0].interactive).toBe(false)
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({
       token: 'renewed-token', loginHint: 'account-original', selectedAt: 12345,
     })
   })
@@ -661,7 +703,7 @@ describe('Google authorization state', () => {
     vi.mocked(chrome.identity.launchWebAuthFlow).mockRejectedValue(new Error('interaction required'))
     const next = await prepareGoogleAuthorization()
     expect(next).toBeGreaterThan(expiresAt)
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({
       ...original, renewalFailure: { code: 'required', attempts: 1, retryAt: next },
     })
     await expect(getGoogleAuthorization(false)).resolves.toMatchObject({ token: 'failure-token' })
@@ -675,7 +717,7 @@ describe('Google authorization state', () => {
       aud: 'test-chooser.apps.googleusercontent.com', sub: 'account-other',
     }), { status: 200 })))
     const next = await prepareGoogleAuthorization()
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({
       ...original, renewalFailure: { code: 'expired', attempts: 1, retryAt: next },
     })
     await expect(getGoogleAuthorization(false)).resolves.toMatchObject({ token: 'mismatch-token' })
@@ -704,15 +746,15 @@ describe('Google authorization state', () => {
 
   it('does not delay the first authorized action while the account hint is being checked', async () => {
     chooserLogin()
-    delete localStorage[WEB_OAUTH_STORAGE_KEY]
+    delete sessionStorage[WEB_OAUTH_STORAGE_KEY]
     let finishLookup!: (response: Response) => void
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { finishLookup = resolve })))
     await expect(connectGooglePhotos(true)).resolves.toBeUndefined()
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ token: 'renewed-token' })
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ token: 'renewed-token' })
     finishLookup(new Response(JSON.stringify({
       aud: 'test-chooser.apps.googleusercontent.com', sub: 'account-original',
     }), { status: 200 }))
-    await vi.waitFor(() => expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({
+    await vi.waitFor(() => expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({
       loginHint: 'account-original',
     }))
   })
@@ -723,7 +765,7 @@ describe('Google authorization state', () => {
       aud: 'test-chooser.apps.googleusercontent.com', sub: 'account-other',
     }), { status: 200 })))
     await expect(getGoogleAuthorization(false)).rejects.toMatchObject({ code: 'expired' })
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toEqual({
       ...original, renewalFailure: { code: 'expired', attempts: 1, retryAt: expect.any(Number) },
     })
   })
@@ -760,7 +802,7 @@ describe('Google authorization state', () => {
   })
 
   it('maintains a synthetic account through a week of expiries, daily cold starts and an overnight sleep', async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['Date'] }) // Keep the IndexedDB task queue live.
     const day = 24 * 3600_000
     const start = Date.now()
     chooserLogin({ expiresAt: start + 3600_000 })
@@ -783,14 +825,14 @@ describe('Google authorization state', () => {
     const calls = vi.mocked(chrome.identity.launchWebAuthFlow).mock.calls
     expect(calls.length).toBeGreaterThan(150)
     expect(calls.every(([details]) => details.interactive === false)).toBe(true)
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ loginHint: 'account-original', selectedAt: 12345 })
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({ loginHint: 'account-original', selectedAt: 12345 })
   })
 
   it('preserves the current account when choosing another account is cancelled', async () => {
     const original = chooserLogin()
     vi.mocked(chrome.identity.launchWebAuthFlow).mockRejectedValue(new Error('The user did not approve access'))
     await expect(connectGooglePhotos(true)).rejects.toMatchObject({ code: 'cancelled' })
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual(original)
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toEqual(original)
     await expect(getGoogleAuthorization(false)).resolves.toMatchObject({ token: 'saved-token' })
   })
 
@@ -831,7 +873,7 @@ describe('Google authorization state', () => {
     const original = chooserLogin()
     chrome.identity.launchWebAuthFlow = vi.fn().mockResolvedValue('https://test.chromiumapp.org/unexpected#access_token=bad')
     await expect(connectGooglePhotos(true)).rejects.toMatchObject({ code: 'failed' })
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toEqual(original)
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toEqual(original)
   })
 
   it('renews a rejected chooser token after 401 without losing its account binding', async () => {
@@ -843,8 +885,8 @@ describe('Google authorization state', () => {
       }), { status: 200 }))
       .mockResolvedValueOnce(new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
-    await expect(authorizedFetch('https://example.test')).resolves.toMatchObject({ status: 200 })
-    expect(localStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({
+    await expect(authorizedFetch('https://photospicker.googleapis.com/v1/sessions')).resolves.toMatchObject({ status: 200 })
+    expect(sessionStorage[WEB_OAUTH_STORAGE_KEY]).toMatchObject({
       token: 'renewed-token', loginHint: 'account-original', selectedAt: 12345,
     })
     expect(new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get('Authorization')).toBe('Bearer renewed-token')
@@ -856,8 +898,8 @@ describe('Google authorization state', () => {
     let finishWrite: (() => void) | undefined
     let startedWrite: (() => void) | undefined
     const started = new Promise<void>((resolve) => { startedWrite = resolve })
-    vi.mocked(chrome.storage.local.set).mockImplementation(async (values: Record<string, unknown>) => {
-      Object.assign(localStorage, values)
+    vi.mocked(chrome.storage.session.set).mockImplementation(async (values: Record<string, unknown>) => {
+      Object.assign(sessionStorage, values)
       if ((values[WEB_OAUTH_STORAGE_KEY] as { token?: string } | undefined)?.token === 'renewed-token') {
         startedWrite?.()
         await new Promise<void>((resolve) => { finishWrite = resolve })
@@ -997,7 +1039,7 @@ describe('Google authorization state', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const request = await createAuthorizedFetchSession('first-auth-token')
-    await request('https://example.test')
+    await request('https://photospicker.googleapis.com/v1/sessions')
 
     expect(getAuthToken).not.toHaveBeenCalled()
     const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers)
@@ -1014,7 +1056,7 @@ describe('Google authorization state', () => {
       .mockResolvedValueOnce(new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    const response = await authorizedFetch('https://example.test')
+    const response = await authorizedFetch('https://photospicker.googleapis.com/v1/sessions')
 
     expect(response.status).toBe(200)
     expect(removeCachedAuthToken).toHaveBeenCalledWith({ token: 'stale-token' })
@@ -1030,7 +1072,7 @@ describe('Google authorization state', () => {
       vi.fn().mockResolvedValue(new Response('', { status: 401 })),
     )
 
-    const error = await authorizedFetch('https://example.test').catch(
+    const error = await authorizedFetch('https://photospicker.googleapis.com/v1/sessions').catch(
       (caught: unknown) => caught,
     )
     expect(error).toBeInstanceOf(GoogleAuthError)

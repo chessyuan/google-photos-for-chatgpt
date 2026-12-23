@@ -1,98 +1,45 @@
-# Development, forks, and self-hosted OAuth
+# Building and testing YuanPick
 
-This document is for contributors and maintainers. Normal users installing an official release should not need any Client ID, token, Google Cloud project, `.env` file, npm command, or build tool.
+Use recent Node 22 LTS (22.13+), or Node 24, and npm. The Windows validation used Node 24.18.0. Use a dedicated signed-out Chrome 120+ profile and no personal content. Account API support differs in other browsers. Edge is not a verified OAuth target.
 
-## Requirements
+## Maintainer builds
 
-- Node.js 22 or newer.
-- npm.
-- Chrome 120+ for Google OAuth. Edge may be used for non-OAuth UI and attachment smoke tests, but does not support `identity.getAuthToken`.
-
-## Install and test
-
-```bash
-npm install
-npm run typecheck
-npm run lint
-npm test
-npm run build
-npm run verify:dist
+```sh
+npm ci
+npm run audit:deps
+npm run preflight
+npm run build:debug
 ```
 
-`dist/` is the production unpacked extension. A debug build with detailed performance logging can be produced with `npm run build:debug`.
+Preflight regenerates vector-derived artwork, checks types and lint, runs all Vitest suites and a local synthetic benchmark, builds both ZIPs, verifies the public IDs and ZIP contents, checks five invalid configurations and one in-memory synthetic store ZIP, and checks static links, offline policy equivalence and PNG dimensions. No synthetic store ZIP is delivered. Only the GitHub package is distributed. Keep Store experiments separate and never ship a client secret.
 
-## Production Client ID
+- `npm run package:github` generates the fixed-ID unpacked dist and release ZIP. Public IDs in scripts/github-config.mjs match the legacy setup. The verifier rejects unexpected identifiers. No maintainer credentials or Cloud access are needed to reproduce that archive.
+- `npm run package:first` creates a store ID reservation draft only. OAuth is absent.
+- `npm run build:debug` writes diagnostics to .cache/dev for the developer suite. The regular Vite build uses the GPFC_ values from .env.local or the process environment. For reproducing debug tests without local configuration, use the public IDs from scripts/github-config.mjs as GPFC_GOOGLE_CLIENT_ID and GPFC_GOOGLE_WEB_CLIENT_ID in your isolated checkout. No secrets. No live testing with the maintainer’s project.
+- Forks must create their own project, extension identity and public clients. See [.env.example](../.env.example). Use `npm run build` for a custom development build. Update the identity-specific fixtures and verification rules only for your own distribution.
 
-The official production build uses the maintainer's Chrome Extension OAuth Client ID. Installed-app OAuth client IDs are public identifiers and are expected to be present in client code. They are not Client Secrets.
+## Isolated browser tests on Windows
 
-Never add a real access token, refresh token, Client Secret, private key, credentials file, or Google password to the repository, environment template, build output, tests, or logs. Chooser authorization persists in `chrome.storage.local` restricted to `TRUSTED_CONTEXTS`, with a session copy; never expose it to content scripts, web storage or sync storage. Preserve Google's expiry, verify the account on silent renewal, and remove both copies on disconnect.
+Each test uses a dedicated automation profile. Keep `--disable-features=AutofillAiWalletPrivatePasses` on every Chrome or Edge launch. Never point these tests at a regular signed-in profile. Stop on browser startup, credential manager or login errors. Set GPFC_CHROME_PATH only to the test browser executable when needed. Do not enable optional live-network flags.
 
-## Configure a fork or development OAuth client
+From a checkout with the v1.3.7 tag, prepare the old fixture and extract the new archive to a fresh directory. The PowerShell example is for a clean workspace. Use a new path if an existing extract contains stale files.
 
-Use a separate Google Cloud project for development or a fork. Do not reuse the production project for unreviewed scopes or experimental clients.
+```powershell
+git archive --format=zip --output=.cache/baseline137.zip v1.3.7 dist
+Expand-Archive -LiteralPath .cache/baseline137.zip -DestinationPath .cache/previous
+Expand-Archive -LiteralPath release/github-release/YuanPick-1.4.0-github.zip -DestinationPath .cache/current-zip
+$env:GPFC_EXTENSION_PATH = (Resolve-Path .cache/current-zip).Path
+npm run test:site
+npm run test:store-binding
+npm run test:browser
+node scripts/browser-suite.mjs first runtime:upgrade picker-idle:repeat picker-idle:worker-only
+npm run preflight -- --browser
+```
 
-1. Create a Google Cloud project.
-2. Enable **Google Photos Picker API** (`photospicker.googleapis.com`).
-3. Configure Google Auth Platform / OAuth consent for the intended audience.
-4. Add only:
+The default browser suite includes two real 310-second idle waits. The repeat mode alternates 20 missing-session and worker-restart cycles. Test reports are written individually. The final preflight validates existing reports against the current ZIP hashes. It does not itself launch Chrome. All release browser fixtures use synthetic responses and DOMs. The store-binding test builds a non-distributed package twice, checks an incorrect item ID then a matching local ID, rejects a false state and exercises two mocked Web account selections. Scope classification, consent project, store signature and real recipient behavior need a separate authorized review.
 
-   ```text
-   https://www.googleapis.com/auth/photospicker.mediaitems.readonly
-   ```
+## Architecture invariants
 
-5. Create an OAuth client of type **Chrome Extension** for the deterministic Chrome-profile fallback.
-6. Use the extension item ID generated by your manifest public key. The official source key generates `igacbcmbkglkglkindhcpmagafnboolj`; replace the key and client together if your fork needs a different identity.
-7. To support real account selection, also create an OAuth client of type **Web application**. Add this exact authorized redirect URI (including the trailing slash):
+Keep stable toolbar positioning, page recovery without reloading a draft, single-use Picker links, isolated app-window fallback, atomic standby consumption, server expiry and polling intervals, warm-up only after consent, MV3 recovery, per-account invalidation, streaming limits and cancellation. Restrict storage before reading it. Keep tokens out of local storage, URLs generated by the extension, page messages and logs. Never expose developer hooks in a production channel.
 
-   ```text
-   https://igacbcmbkglkglkindhcpmagafnboolj.chromiumapp.org/
-   ```
-
-   Do not put the Web Client Secret in this project. The extension uses the documented browser access-token response and stores no refresh token.
-
-8. Configure both public client IDs locally:
-
-   ```bash
-   npm run configure-oauth -- "YOUR_CHROME_CLIENT_ID.apps.googleusercontent.com" "YOUR_WEB_CLIENT_ID.apps.googleusercontent.com"
-   ```
-
-9. Rebuild and reload the extension.
-
-The helper writes only public client IDs to ignored `.env.local`. Never copy the Web Client Secret into the extension.
-
-## Authorization architecture
-
-- With a Web OAuth client, an ordinary connect first tries the saved account. Explicit account selection and sign-in when required share one interactive chooser. A one-shot alarm restores or renews authorization through a bounded `prompt=none` flow for the verified account, including when all ChatGPT tabs are closed.
-- In a dual-client build, a first Picker click prefers the signed-in Chrome profile. A saved web connection can migrate when its verified subject matches the primary profile. Chrome manages token expiry. Trusted extension storage retains the provider and bound account ID. Settings also support explicit provider selection.
-- A 401 invalidates the rejected token. Chooser mode can renew after expiry when Google confirms the same account. Transient network failures use persisted backoff. An explicit sign-in or consent request from Google waits for user interaction.
-- Disconnect clears local provider state, revokes the chooser token through Google's endpoint when available, and stores a non-sensitive disconnect preference.
-
-## Architecture preservation rules
-
-Changes must preserve:
-
-- standby Picker session prewarming;
-- `chrome.storage.session` recovery;
-- atomic session consumption;
-- server-provided expiration and polling settings;
-- MV3 alarm refresh;
-- silent preparation of Picker API sessions, with the selection window opened on click;
-- OAuth/API fallback;
-- ChatGPT SPA handling and attachment injection;
-- cancellation and session cleanup.
-
-Do not add legacy Google Photos Library scopes, remote executable code, analytics, or a token backend.
-
-## Microsoft Edge compatibility
-
-Microsoft documents `identity.getAuthToken` as unsupported in Edge and recommends `identity.launchWebAuthFlow` as the alternative. The production client in this repository is a Chrome Extension OAuth client and must not be silently repurposed for an unreviewed web authorization redirect flow.
-
-An Edge-capable release requires a separately designed PKCE-capable public-client flow, an owner-configured compatible Google OAuth client and redirect URI, updated OAuth verification materials, and dedicated security tests. Until those inputs exist, the extension returns a localized compatibility message in Edge without exposing the raw browser error.
-
-## Diagnostics
-
-The popup contains Phase 1 and Phase 2 developer diagnostics. `PERFORMANCE.md` documents the measured paths and the limits of automated private-photo testing.
-
-After building the extension, run `npm run test:browser-picker-idle` for the idle regression. It uses an isolated Chrome profile, a simulated Google service and a synthetic attachment. It leaves a chat in the background for 310 seconds, then verifies the first click, the attachment and the original draft. A separate case ages a stored session by eight hours and stops the Chrome extension worker before the next click. For twenty consecutive selections alternating between a missing session and a worker restart, run `npm run test:browser-picker-idle -- --repeat`.
-
-Run `npm run test:browser-picker-idle -- --page-error` to exercise the reconnect screen, a second rejection, an already-completed selection and an opaque Google launch URL. Run `npm run test:browser-picker-idle -- --reading` to leave the same chat in the foreground for 310 seconds before rejecting its first link. Both runs check the original scroll position, draft and number of chat navigations.
+On material changes, update the English and Chinese notice, policy, NOTICE_VERSION, tests and store answers. Run `npm run website`, refresh the captures and rerun the checks. Use the [release checks](../release/test-reports/RESULTS.md) and [technical inventory](../release/compliance/DATA-FLOW.md).

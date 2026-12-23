@@ -1,3 +1,4 @@
+import { approveFixture } from './review-fixture.mjs'
 /* global chrome, document */
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -24,10 +25,11 @@ try {
   assert.equal(id, 'igacbcmbkglkglkindhcpmagafnboolj')
   const root = 'chrome-extension://' + id + '/'
   const setup = await context.newPage()
-  await setup.goto(root + 'test.html')
+  await setup.goto(root + 'picker-finished.html')
   await setup.evaluate(async () => {
     await chrome.runtime.sendMessage({ type: 'GET_CONFIG' })
     await chrome.storage.local.clear()
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
     await chrome.storage.session.clear()
     await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'fixture' } })
   })
@@ -107,6 +109,7 @@ try {
     const dialogs = []
     picker.on('dialog', d => { dialogs.push(d.type()); void d.dismiss().catch(() => {}) })
     await picker.locator('#done').click()
+  await approveFixture(context)
     await chat.locator('[data-testid="attachment-preview"]').waitFor()
     const until = Date.now() + 6500
     while (Date.now() < until && !await worker.evaluate(id => globalThis.closeFixture.closed.includes(id), winId)) await delay(50)

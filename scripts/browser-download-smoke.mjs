@@ -21,7 +21,7 @@ try {
   const cdp = await context.browser().newBrowserCDPSession()
   const { id } = await cdp.send('Extensions.loadUnpacked', { path: extensionPath })
   const page = await context.newPage()
-  await page.goto('chrome-extension://' + id + '/test.html')
+  await page.goto('chrome-extension://' + id + '/picker-finished.html')
   assert.equal((await page.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_CONFIG' }))).ok, true)
   const worker = context.serviceWorkers().find((candidate) => candidate.url().startsWith('chrome-extension://' + id + '/'))
   assert.ok(worker)

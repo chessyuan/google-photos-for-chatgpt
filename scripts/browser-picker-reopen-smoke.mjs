@@ -1,3 +1,4 @@
+import { approveFixture } from './review-fixture.mjs'
 /* global chrome, document */
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -51,14 +52,23 @@ try {
   let worker = context.serviceWorkers().find((candidate) => candidate.url().startsWith('chrome-extension://' + id + '/'))
   if (!worker) worker = await context.waitForEvent('serviceworker', { timeout: 15_000 })
 
+  const setup = await context.newPage()
+  await setup.goto('chrome-extension://' + id + '/picker-finished.html')
+  await setup.evaluate(async () => {
+    await chrome.storage.local.clear()
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
+  })
+  const restarted = context.waitForEvent('serviceworker', { predicate: w => w.url().endsWith('/background.js') })
+  await setup.evaluate(() => chrome.runtime.reload()).catch(() => undefined)
+  worker = await restarted
   await worker.evaluate(async () => {
     await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
     await chrome.storage.local.remove('gpfcGoogleAuthDisconnected')
-    await chrome.storage.local.set({ gpfcGoogleWebOAuth: {
+    await chrome.storage.session.set({ gpfcGoogleWebOAuth: {
       token: 'synthetic-test-token', grantedScopes: ['https://www.googleapis.com/auth/photospicker.mediaitems.readonly'],
       expiresAt: Date.now() + 3600_000, selectedAt: 1, loginHint: 'synthetic-account',
     } })
-    await chrome.storage.session.remove(['gpfcJobs', 'gpfcStandbyPickerSession', 'gpfcGoogleWebOAuth'])
+    await chrome.storage.session.remove(['gpfcJobs', 'gpfcStandbyPickerSession'])
     const state = { created: 0, waiting: false, release: undefined }
     globalThis.__gpfcPickerTest = state
     const session = (id, completed = false) => ({
@@ -148,6 +158,7 @@ try {
   await secondPopup.waitForURL('https://photos.google.com/**')
   assert.ok(Date.now() - startedAt < 4000, 'A new Picker should not wait for the earlier completion check')
   await worker.evaluate(() => globalThis.__gpfcPickerTest.release())
+  await approveFixture(context)
   await chat.waitForFunction(() => document.querySelector('[data-testid="attachment-preview"]')?.textContent === 'synthetic.png', undefined, { timeout: 6000 })
   assert.equal(secondPopup.isClosed(), false, 'The older result must not close the newly opened Picker')
   console.log('Passed: actual extension aligns with the widened composer, stays visible in a long chat, reopens its popup, and attaches the earlier synthetic selection.')

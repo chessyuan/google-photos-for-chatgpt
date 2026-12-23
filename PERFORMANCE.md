@@ -1,5 +1,7 @@
 # GPFC performance report
 
+> Historical measurements before version 1.4.0. The current [release tests](release/test-reports/RESULTS.md) document the additional privacy decisions and synthetic benchmark.
+
 Date: 2026-08-15
 
 This report separates measurements from models and from work that requires a user to select private Google Photos. No private media was selected automatically.

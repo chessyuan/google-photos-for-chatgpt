@@ -13,7 +13,7 @@ const context = await chromium.launchPersistentContext(resolve('.cache/browser-r
   executablePath: process.env.GPFC_CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   headless: true,
   ignoreDefaultArgs: ['--disable-extensions'],
-  args: ['--disable-features=AutofillAiWalletPrivatePasses', '--enable-unsafe-extension-debugging', '--no-first-run'],
+  args: ['--disable-features=AutofillAiWalletPrivatePasses', '--enable-unsafe-extension-debugging', '--no-first-run', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'],
 })
 try {
   const manager = await context.newPage()
@@ -24,7 +24,7 @@ try {
   const { id } = await cdp.send('Extensions.loadUnpacked', { path: previousPath ? resolve(previousPath) : extensionPath })
   assert.equal(id, 'igacbcmbkglkglkindhcpmagafnboolj')
   const extensionPage = await context.newPage()
-  await extensionPage.goto('chrome-extension://' + id + '/test.html')
+  await extensionPage.goto('chrome-extension://' + id + '/picker-finished.html')
   assert.equal((await extensionPage.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_CONFIG' }))).ok, true)
 
   await context.route('https://chatgpt.com/**', (route) => route.fulfill({
@@ -44,6 +44,10 @@ try {
   let navigations = 0
   chat.on('framenavigated', () => { navigations += 1 })
   await chat.locator('#gpfc-google-photos-button').evaluate((button) => { button.dataset.runtimeBeforeReload = 'true' })
+  if (previousPath) await extensionPage.evaluate(async () => {
+    if (chrome.runtime.getManifest().version !== '1.3.7') throw Error('Wrong upgrade baseline')
+    await chrome.storage.local.set({ gpfcGoogleWebOAuth: { token: 'test-legacy-bearer', expiresAt: Date.now() + 60000 } })
+  })
   const newWorker = context.waitForEvent('serviceworker', { timeout: 15_000 })
   if (previousPath) await cdp.send('Extensions.loadUnpacked', { path: extensionPath })
   else await extensionPage.evaluate(() => { chrome.runtime.reload() }).catch(() => undefined)
@@ -73,8 +77,16 @@ try {
   assert.equal(await chat.locator('#prompt-textarea').inputValue(), 'unsent draft must survive extension reload')
   assert.equal(navigations, 0)
   const freshExtensionPage = await context.newPage()
-  await freshExtensionPage.goto('chrome-extension://' + id + '/test.html')
+  await freshExtensionPage.goto('chrome-extension://' + id + '/picker-finished.html')
   assert.equal((await freshExtensionPage.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_CONFIG' }))).ok, true)
+  if (previousPath) {
+    const verified = await freshExtensionPage.evaluate(async () => ({
+      version: chrome.runtime.getManifest().version,
+      state: Object.keys(await chrome.storage.local.get(['gpfcGoogleWebOAuth', 'yuanpickNotice'])),
+    }))
+    assert.deepEqual(verified, { version: '1.4.0', state: [] })
+    console.log('Upgrade from the v1.3.7 tag removed the legacy bearer record before consent')
+  }
   const worker = context.serviceWorkers().find((candidate) => candidate.url().startsWith('chrome-extension://' + id + '/'))
   assert.ok(worker)
   const reply = await worker.evaluate(async () => {

@@ -1,3 +1,4 @@
+import { approveFixture } from './review-fixture.mjs'
 /* global chrome, document, window */
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -47,9 +48,10 @@ try {
   assert.equal(id, 'igacbcmbkglkglkindhcpmagafnboolj')
   const root = 'chrome-extension://' + id + '/'
   const setup = await context.newPage()
-  await setup.goto(root + 'test.html')
+  await setup.goto(root + 'picker-finished.html')
   await setup.evaluate(async () => {
     await chrome.storage.local.clear()
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
     await chrome.storage.session.clear()
     await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'fixture' } })
   })
@@ -67,7 +69,7 @@ try {
         if (!details.interactive) throw Error('OAuth2 not granted or revoked.')
         state.dialogs++
         const decision = new Promise(resolve => { state.approve = resolve })
-        const tab = await chrome.tabs.create({ url: chrome.runtime.getURL('test.html') + '#fixture-consent' })
+        const tab = await chrome.tabs.create({ url: chrome.runtime.getURL('picker-finished.html') + '#fixture-consent' })
         await decision
         state.approved = true
         await chrome.tabs.remove(tab.id)
@@ -135,7 +137,7 @@ try {
     if (globalThis.fixture.dialogs) throw Error('Unexpected passive consent')
   }, cold)
   await button.click()
-  const consentUrl = root + 'test.html#fixture-consent'
+  const consentUrl = root + 'picker-finished.html#fixture-consent'
   const consent = await waitForPage(url => url === consentUrl)
   if (cold) assert.equal(context.pages().some(page => page.url().startsWith('https://photos.google.com/picker/')), false)
   await consent.evaluate(() => {
@@ -155,6 +157,7 @@ try {
   const popupId = await worker.evaluate(async () => Object.values((await chrome.storage.session.get('gpfcJobs')).gpfcJobs)
     .find(job => job.status === 'picking').pickerWindowId)
   await picker.locator('#done').click()
+  await approveFixture(context)
   await chat.locator('[data-testid="attachment-preview"]').waitFor({ timeout: 8000 })
   const closedAt = Date.now() + 5000
   while (await worker.evaluate(id => chrome.tabs.query({ windowId: id }).then(tabs => tabs.length, () => 0), popupId)) {

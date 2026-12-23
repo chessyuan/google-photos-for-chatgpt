@@ -1,3 +1,4 @@
+import { approveFixture } from './review-fixture.mjs'
 /* global chrome, document, window */
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -92,17 +93,18 @@ try {
   const { id } = await cdp.send('Extensions.loadUnpacked', { path: resolve(process.env.GPFC_EXTENSION_PATH || 'dist') })
   const root = 'chrome-extension://' + id + '/'
   const setup = await context.newPage()
-  await setup.goto(root + 'test.html')
+  await setup.goto(root + 'picker-finished.html')
   await setup.evaluate(async () => {
     await chrome.storage.session.clear()
     await chrome.storage.local.clear()
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
     await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'idle-fixture' } })
   })
   const ready = context.waitForEvent('serviceworker', { predicate: w => w.url() === root + 'background.js' })
   await setup.evaluate(() => chrome.runtime.reload()).catch(() => undefined)
   let worker = await ready
   const control = await context.newPage()
-  await control.goto(root + 'test.html')
+  await control.goto(root + 'picker-finished.html')
   const service = await context.newCDPSession(control)
   let runningVersion
   service.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
@@ -190,7 +192,7 @@ try {
       assert.equal(runningVersion.runningStatus, 'stopped')
       // Chrome can restart the same DevTools target with a new JS global.
       // Playwright need not emit a second target-created event in that case.
-      const reply = await control.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_JOB' }))
+      const reply = await control.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_CONFIG' }))
       assert.equal(reply.ok, true)
       worker = context.serviceWorkers().find(w => w.url() === root + 'background.js')
       assert.ok(worker)
@@ -230,6 +232,7 @@ try {
     if (mode !== 'already-selected') {
       await picker.getByRole('button', { name: '完成' }).click()
     }
+    await approveFixture(context)
     attached.push(selected + '.png')
     await chat.getByText(selected + '.png', { exact: true }).waitFor()
     await closed

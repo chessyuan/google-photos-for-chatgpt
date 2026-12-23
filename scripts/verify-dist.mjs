@@ -3,11 +3,7 @@ import { constants } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 
-const expectedExtensionId = 'igacbcmbkglkglkindhcpmagafnboolj'
-const expectedOAuthClient =
-  '43154637059-a8t1kbv88cv9kj51edigsluh0gkbvn2m.apps.googleusercontent.com'
-const expectedWebOAuthClient =
-  '43154637059-t2no9fsmb7rmn2pnd1d6p6dlvroga1q0.apps.googleusercontent.com'
+import { expectedExtensionId, expectedOAuthClient, expectedWebOAuthClient } from './github-config.mjs'
 
 const dist = resolve(process.cwd(), 'dist')
 const required = [
@@ -17,7 +13,8 @@ const required = [
   'popup.html',
   'picker-finished.html',
   'options.html',
-  'test.html',
+  'review.html',
+  'icons/16.png', 'icons/32.png', 'icons/48.png', 'icons/128.png', 'icons/512.png',
   '_locales/en/messages.json',
   '_locales/zh_CN/messages.json',
 ]

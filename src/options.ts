@@ -47,7 +47,7 @@ function authDetail(state: GoogleAuthState): string {
         state.accountEmail,
       )
     : state.accountSelection === 'google-chooser' && state.authorized
-      ? message('selectedGoogleAccount')
+      ? message('selectedGoogleAccount') + (state.accountSuffix ? ' · ••••' + state.accountSuffix : '')
       : state.authorized
         ? message('currentChromeAccountUnknown')
         : ''
@@ -62,8 +62,9 @@ function renderAuthState(state: GoogleAuthState): void {
   canSwitchAccount = browserAuthorizationSupported || state.canChooseProvider === true
   connectionDot.className = 'connection-dot ' + state.status
   connect.hidden = state.authorized
+  checkAuthReuse.hidden = !state.authorized && !state.canChooseProvider
   reconnect.hidden = !state.authorized && !state.hasSavedConnection
-  disconnect.hidden = reconnect.hidden
+  disconnect.hidden = reconnect.hidden && !state.noticeAccepted
   useChromeAccount.hidden = !state.canChooseProvider || (state.accountSelection === 'chrome-profile' && state.authorized)
   reconnect.textContent = message(
     state.canChooseProvider || state.accountSelection === 'google-chooser'
@@ -83,9 +84,9 @@ function renderAuthState(state: GoogleAuthState): void {
     connectionDetail.textContent = authDetail(state)
     setStatus(authDetail(state), 'error')
   } else {
-    connectionStatus.textContent = message('connectGooglePhotos')
+    connectionStatus.textContent = message('notConnected')
     connectionDetail.textContent = state.message
-    setStatus(state.message)
+    setStatus('')
   }
   setBusy(false)
 }
@@ -116,6 +117,8 @@ async function runConnection(force: boolean, provider?: 'chrome-profile'): Promi
       setStatus(authDetail(response.authState), 'error')
     }
   } catch (error) {
+    const state = await sendRequest({ type: 'GET_AUTH_STATE' }).catch(() => undefined)
+    if (state?.ok && state.authState) renderAuthState(state.authState)
     setStatus(errorMessage(error), 'error')
   } finally {
     setBusy(false)

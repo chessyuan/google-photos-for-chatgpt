@@ -1,13 +1,15 @@
-# Terms of Use — Google Photos for ChatGPT
+# YuanPick terms of use
 
-Last updated: August 15, 2026
+Effective 23 December 2026. YuanPick is independent software maintained by chessyuan. Google Photos is a trademark of Google LLC. ChatGPT and OpenAI are trademarks of OpenAI. No sponsorship, partnership or endorsement is implied.
 
-Google Photos for ChatGPT is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Google or OpenAI.
+## Use and responsibility
 
-By installing or using the extension, you agree to use it lawfully and only with accounts and photos you are authorized to access. You remain responsible for the content you select and send to ChatGPT and for complying with the terms and policies of Google Photos, Google OAuth, ChatGPT, Chrome, and your browser provider.
+Use YuanPick only with accounts and files you may lawfully use and share. You choose the recipient conversation. Respect privacy, copyright and institutional rules. Do not transfer confidential or third-party material without authorization. Follow the [Google terms](https://policies.google.com/terms) and applicable [OpenAI terms](https://openai.com/policies/terms-of-use/).
 
-The extension is provided under the MIT License on an “as is” basis, without warranties of merchantability, fitness for a particular purpose, availability, compatibility, or non-infringement. Third-party services may change, limit, interrupt, or discontinue behavior at any time.
+Use only a destination that excludes training and unauthorized onward sharing. Do not submit feedback containing or associated with these files. Cancel if you cannot confirm this. Review the privacy policy before connecting. Removing an attachment from a draft is not a guarantee of deletion from the service.
 
-Your use of Google and OpenAI services is governed by those providers' respective terms and privacy policies. This project does not control their services or their handling of data.
+## Availability and license
 
-See the [Privacy Policy](PRIVACY.md) for how the extension handles Google authorization and selected photos.
+Google and OpenAI control availability, acceptance, processing and retention. The extension cannot guarantee that files will be accepted, interpreted or erased. Review the draft before sending. You may disconnect or uninstall at any time. The source is provided under the [MIT license](https://github.com/chessyuan/google-photos-for-chatgpt/blob/main/LICENSE), subject to non-waivable rights under applicable law. Third-party marks and services remain subject to their own terms.
+
+For support or a question about these terms, [contact the maintainer](https://github.com/chessyuan/google-photos-for-chatgpt/issues) without private data.

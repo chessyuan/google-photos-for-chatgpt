@@ -40,10 +40,29 @@ try {
   }
   async function attach(count) {
     return page.evaluate((photoCount) => new Promise((resolveReply) => {
-      const handled = window.gpfcListeners.some((listener) => listener(
-        { type: 'RUN_PHASE2', count: photoCount }, {}, resolveReply,
-      ))
-      if (!handled) throw new Error('Missing production attachment listener')
+      globalThis.chrome.runtime.connect = () => {
+        let receive
+        return {
+          onMessage: { addListener: handler => { receive = handler } },
+          onDisconnect: { addListener: () => {} }, disconnect: () => {},
+          postMessage: () => queueMicrotask(() => {
+            for (let index = 0; index < photoCount; index++) {
+              receive({ type: 'FILE_START', index, filename: 'image-' + index + '.png', mimeType: 'image/png', lastModified: 1 })
+              receive({ type: 'FILE_CHUNK', index, base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z4sUAAAAASUVORK5CYII=' })
+              receive({ type: 'FILE_END', index, size: 68 })
+            }
+            receive({ type: 'ALL_DONE', downloaded: photoCount, skipped: [] })
+          }),
+        }
+      }
+      globalThis.chrome.runtime.sendMessage = async request => {
+        if (request.type === 'ATTACH_RESULT') resolveReply({ ok: request.result.attempted > 0, detail: request.result.detail })
+        return { ok: true, approved: true }
+      }
+      if (!window.gpfcListeners.length) throw new Error('Missing production attachment listener')
+      for (const listener of window.gpfcListeners) listener({
+        type: 'JOB_STATUS', job: { id: 'photo-job', status: 'ready', selectedCount: photoCount, warnings: [] },
+      }, {}, () => {})
     }), count)
   }
   for (const count of [1, 3, 5]) {
@@ -122,7 +141,7 @@ try {
     }
     globalThis.chrome.runtime.sendMessage = async (request) => {
       if (request.type === 'ATTACH_RESULT') window.videoResult = request.result
-      return { ok: true }
+      return { ok: true, approved: true }
     }
     for (const listener of window.gpfcListeners) listener({
       type: 'JOB_STATUS', targetTabId: 1, job: {

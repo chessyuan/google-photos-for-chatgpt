@@ -183,6 +183,7 @@ export function parseGoogleDuration(value: string | undefined): number {
 
 export function appendAutoclose(pickerUri: string): string {
   const url = new URL(pickerUri)
+  if (url.origin !== 'https://photos.google.com' || url.username || url.password) throw new UserFacingError(message('pickerOpeningFailed'))
   const pathname = url.pathname.replace(/\/+$/, '')
   url.pathname = pathname.endsWith('/autoclose')
     ? pathname

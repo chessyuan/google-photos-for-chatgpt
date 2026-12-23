@@ -98,12 +98,22 @@ async function attachReadyJob(job: PublicJob): Promise<void> {
   attachmentQueue = operation.catch(() => undefined)
   try {
     await operation
+  } catch (error) {
+    ui.showToast(errorMessage(error), 'error')
   } finally {
     activeDownloads.delete(job.id)
   }
 }
 
 async function attachFilesForJob(job: PublicJob): Promise<void> {
+  const destination = location.href
+  const decision = await sendRequest({ type: 'REVIEW_TRANSFER', jobId: job.id })
+  if (!decision.ok) throw new Error(decision.error)
+  if (!decision.approved) return
+  if (location.href !== destination) {
+    await sendRequest({ type: 'CANCEL_JOB', jobId: job.id })
+    throw new Error(message('reviewExpired'))
+  }
   const trace = job.performanceTrace
     ? structuredClone(job.performanceTrace)
     : undefined
@@ -134,6 +144,11 @@ async function attachFilesForJob(job: PublicJob): Promise<void> {
       throw new Error(detail)
     }
 
+    const permission = await sendRequest({ type: 'VERIFY_HANDOFF', jobId: job.id })
+    if (!permission.ok || !permission.approved || location.href !== destination) {
+      await sendRequest({ type: 'CANCEL_JOB', jobId: job.id })
+      throw new Error(message('reviewExpired'))
+    }
     handoffStarted = true
     const result = await attachFilesToChatGPT(downloaded.files, trace)
     markPerformance(trace, performancePoints.totalComplete)
@@ -251,7 +266,7 @@ chrome.runtime.onMessage.addListener(
       void handleJob(message.job)
       return false
     }
-    if (isPhaseTwoCommand(message)) {
+    if (import.meta.env.MODE !== 'production' && isPhaseTwoCommand(message)) {
       void runPhaseTwo(message.count)
         .then((detail) => sendResponse({ ok: true, detail }))
         .catch((error: unknown) =>

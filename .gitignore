@@ -25,7 +25,13 @@ yarn-error.log*
 pnpm-debug.log*
 tmp/
 temp/
-release/
+release/*
+!release/store-assets/
+!release/store-listing/
+!release/compliance/
+!release/test-reports/
+release/test-reports/*
+!release/test-reports/RESULTS.md
 *.zip
 
 # Editors and operating systems

@@ -1,18 +1,18 @@
 # Contributing
 
-Thank you for helping improve Google Photos for ChatGPT.
+Thank you for helping improve YuanPick.
 
 ## Before opening an issue
 
 - Search existing issues first.
 - Do not include OAuth tokens, credentials, private photo URLs, private filenames, or account data.
-- For attachment failures, say whether the Phase 1 and Phase 2 diagnostics succeed.
+- For attachment failures, state whether the selection or transfer review was reached.
 - Include Chrome or Edge version, extension version, and a redacted error message.
 
 ## Development workflow
 
 1. Fork the repository and create a focused branch.
-2. Install dependencies with `npm install`.
+2. Install dependencies with `npm ci`.
 3. Configure your own Chrome Extension OAuth client and, for the real account chooser, your own Web OAuth client in `.env.local` if the change needs the live Picker. Follow [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); never reuse a maintainer-owned project for a fork.
 4. Keep OAuth, Picker, and ChatGPT attachment changes narrowly scoped.
 5. Add or update tests for behavior changes.
@@ -23,7 +23,7 @@ Thank you for helping improve Google Photos for ChatGPT.
    npm run lint
    npm test
    npm run build
-   npm run verify:dist
+   npm run package:first
    ```
 
 7. Explain user-visible behavior and test evidence in the pull request.

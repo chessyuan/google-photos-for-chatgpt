@@ -1,8 +1,7 @@
 /* global HTMLElement, MutationObserver, chrome, document, getComputedStyle, requestAnimationFrame, window */
 
 import { createRequire } from 'node:module'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 const require = createRequire(import.meta.url)
@@ -11,12 +10,13 @@ const { chromium } = runtimeModules
   ? require(resolve(runtimeModules, 'playwright'))
   : require('playwright')
 
-const extensionPath = resolve(process.cwd(), 'dist')
+const extensionPath = resolve(process.cwd(), '.cache/dev')
 const expectedExtensionId = 'igacbcmbkglkglkindhcpmagafnboolj'
 const browserPath =
   process.env.GPFC_CHROME_PATH ||
-  chromium.executablePath()
-const userDataDirectory = await mkdtemp(join(tmpdir(), 'gpfc-smoke-'))
+  resolve(process.env.ProgramFiles, 'Google/Chrome/Application/chrome.exe')
+const userDataDirectory = resolve('.cache/browser-developer')
+await mkdir(userDataDirectory, { recursive: true })
 const syntheticPngPath = join(userDataDirectory, 'synthetic.png')
 const smokeCounts = (process.env.GPFC_SMOKE_COUNTS || '1,3,5')
   .split(',')
@@ -41,18 +41,25 @@ let context
 try {
   context = await chromium.launchPersistentContext(userDataDirectory, {
     executablePath: browserPath,
-    headless: false,
+    headless: true,
     ignoreDefaultArgs: ['--disable-extensions'],
     args: [
       '--disable-features=AutofillAiWalletPrivatePasses',
-      '--disable-extensions-except=' + extensionPath,
-      '--load-extension=' + extensionPath,
+      '--enable-unsafe-extension-debugging', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND',
       '--window-position=-32000,-32000',
       '--window-size=1200,900',
       '--no-first-run',
     ],
   })
 
+  await context.route('https://**/*', route => route.request().url() === 'https://chatgpt.com/' ? route.fulfill({
+    contentType: 'text/html', body: '<form style="position:fixed;bottom:60px;left:20%;width:60%;height:100px"><button data-testid="composer-plus-btn">+</button><textarea id="prompt-textarea"></textarea><input multiple type="file" onchange="const e=document.createElement(' + "'span'" + '); e.dataset.testid=' + "'attachment-preview'" + ';this.parentElement.append(e)"></form>',
+  }) : route.abort())
+  const manager = await context.newPage()
+  await manager.goto('chrome://extensions/')
+  if (!await manager.locator('#devMode').evaluate(el => el.checked)) await manager.locator('#devMode').click()
+  const cdp = await context.browser().newBrowserCDPSession()
+  await cdp.send('Extensions.loadUnpacked', { path: extensionPath })
   let workers = context.serviceWorkers()
   if (workers.length === 0) {
     const bootstrap = await context.newPage()
@@ -85,6 +92,7 @@ try {
 
   const manifest = await worker.evaluate(() => chrome.runtime.getManifest())
   const silentIdentityProbe = await worker.evaluate(async () => {
+    chrome.identity.getAuthToken = async () => { throw new Error('Signed-out fixture') }
     try {
       const result = await chrome.identity.getAuthToken({ interactive: false })
       return { ok: Boolean(result?.token), detail: 'token-present-without-disclosure' }
@@ -96,6 +104,7 @@ try {
     }
   })
   const optionsPage = await context.newPage()
+  optionsPage.on('pageerror', e => console.error(e.message))
   await optionsPage.goto('chrome-extension://' + extensionId + '/options.html')
   await optionsPage.waitForSelector('#connection-status')
   await optionsPage.waitForFunction(() => {
@@ -306,7 +315,8 @@ try {
   }
 
   console.log(JSON.stringify(result, null, 2))
+  if (!result.chatgpt.available || Object.values(result.chatgpt.syntheticGpfcInjectionByCount).flat().some(run => !run.response.ok)) throw new Error('Developer attachment fixture failed')
 } finally {
   await context?.close().catch(() => undefined)
-  await rm(userDataDirectory, { recursive: true, force: true })
+
 }

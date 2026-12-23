@@ -1,71 +1,278 @@
 {
-  "extensionName": { "message": "Google Photos for ChatGPT" },
-  "extensionDescription": { "message": "Select photos with the official Google Photos Picker and attach them to ChatGPT." },
-  "appTitle": { "message": "Google Photos" },
-  "appSubtitle": { "message": "for ChatGPT" },
-  "checkingConnection": { "message": "Checking Google Photos connection…" },
-  "checkingGooglePhotosAccess": { "message": "Google account authorized. Verifying Google Photos Picker access…" },
-  "connected": { "message": "Connected" },
-  "connectedDetail": { "message": "Google account authorized" },
-  "pickerReadyDetail": { "message": "Google Photos Picker verified and ready" },
-  "connectGooglePhotos": { "message": "Connect Google Photos" },
-  "reconnect": { "message": "Reconnect" },
-  "chooseAnotherAccount": { "message": "Choose another Google account" },
-  "reconnectChromeAccount": { "message": "Reconnect current Chrome account" },
-  "connectedAccount": { "message": "Account: $1" },
-  "selectedGoogleAccount": { "message": "Using the account selected in the official Google sign-in window." },
-  "currentChromeAccount": { "message": "Using Chrome profile account: $1" },
-  "currentChromeAccountUnknown": { "message": "Using the current Chrome profile Google account." },
-  "useChromeAccount": { "message": "Use current Chrome account (automatic renewal)" },
-  "checkAuthReuse": { "message": "Check authorization reuse" },
-  "unboundWebReuse": { "message": "Selected Google account · The current token worked. The account identifier for renewal after expiry is still unconfirmed." },
-  "checkingAuthReuse": { "message": "Checking silent access with Google Photos…" },
-  "verifiedChromeReuse": { "message": "Chrome account · Google Photos created, reread and deleted a test session without a sign-in request." },
-  "verifiedWebReuse": { "message": "Selected Google account · Google Photos created, reread and deleted a test session without a sign-in request." },
-  "authReuseFailed": { "message": "Silent authorization check failed. $1" },
-  "chromeAccountMissing": { "message": "Sign in to Chrome to use its account, or choose a Google account in Connection and privacy." },
-  "chromeAccountChanged": { "message": "The connected Chrome account has changed or signed out. Sign back into that profile or choose an account in Connection and privacy." },
-  "useConnectionSettings": { "message": "Open Connection and privacy to change how the extension connects." },
-  "disconnect": { "message": "Disconnect Google Photos" },
-  "authorizationRequired": { "message": "Connect your Google account to use Google Photos." },
-  "authorizationFailed": { "message": "Google Photos authorization failed. Please try connecting again." },
-  "authorizationUnavailable": { "message": "Google sign-in is temporarily unavailable. Check your connection and try again." },
-  "accountChangeInProgress": { "message": "The Google account connection is changing. Try again when it finishes." },
-  "authorizationExpired": { "message": "Google Photos authorization expired. Please reconnect your Google account." },
-  "authorizationCancelled": { "message": "Google Photos connection was cancelled." },
-  "authorizationScopeMissing": { "message": "Google Photos permission was not granted. Reconnect and allow the requested Google Photos access." },
-  "diagnosticCode": { "message": "Diagnostic code: $1" },
-  "openingGooglePhotos": { "message": "Opening Google Photos…" },
-  "ready": { "message": "Ready" },
-  "error": { "message": "Error" },
-  "selectFromGooglePhotos": { "message": "Select from Google Photos" },
-  "maximumPhotos": { "message": "Maximum media items" },
-  "openChatGptFirst": { "message": "Open ChatGPT in the active tab first." },
-  "developmentBuildNotConfigured": { "message": "This development build is not configured for Google Photos. See the developer documentation." },
-  "developerTests": { "message": "Developer tests" },
-  "phaseOne": { "message": "Open Phase 1 test page" },
-  "phaseTwo": { "message": "Run Phase 2 ChatGPT test" },
-  "options": { "message": "Connection and privacy" },
-  "connectionHeading": { "message": "Google Photos connection" },
-  "privacyPolicy": { "message": "Privacy Policy" },
-  "privacyPolicyChinese": { "message": "Privacy Policy (Simplified Chinese)" },
-  "privacySummary": { "message": "Authorization is handled by Chrome and Google Identity. Selected photos are processed in browser memory. The extension has no custom backend, analytics, or telemetry." },
-  "developerDocumentation": { "message": "Developer documentation" },
-  "disconnectComplete": { "message": "Google Photos is disconnected." },
-  "reconnectComplete": { "message": "Google Photos was reconnected." },
-  "connectComplete": { "message": "Google Photos is connected." },
-  "googlePhotosServiceUnavailable": { "message": "Google Photos is temporarily unavailable. Please try again." },
-  "googlePhotosPermissionDenied": { "message": "Google Photos Picker access was rejected (403). Reconnect; if it persists, the extension OAuth/API configuration must be fixed by the maintainer." },
-  "googlePhotosRequestTimedOut": { "message": "Google Photos did not respond in time. Check your connection and try again." },
-  "pickerOpeningFailed": { "message": "Google Photos could not be opened. Please try again." },
-  "pickerPageRejected": { "message": "Google Photos also rejected a fresh link. In this Chrome profile, open Google Photos with the account connected to the extension, then click the photo icon in this chat again." },
-  "pickerOpeningInterrupted": { "message": "The previous Picker start was interrupted. Click Google Photos to try again." },
-  "browserAuthorizationUnsupported": { "message": "This browser does not support Chrome Google authorization for extensions. Use Google Chrome, or wait for an Edge-compatible OAuth build." },
-  "addingPhotos": { "message": "Adding images or videos…" },
-  "photosAdded": { "message": "$1 media file(s) added to ChatGPT." },
-  "photosHandedOff": { "message": "$1 media file(s) handed to ChatGPT. Check the attachment area." },
-  "extensionUpdatedReload": { "message": "The extension was updated. Save any unsent draft, then refresh this ChatGPT page and try again." },
-  "videoDownloadPermissionMissing": { "message": "Video download permission is not active. Reload the extension and accept its video host permission if Chrome asks. (VIDEO_PERMISSION_MISSING)" },
-  "videoDownloadNetworkFailed": { "message": "Google video download failed. Check that your network can reach googlevideo.com and try again. (VIDEO_NETWORK_ERROR)" },
-  "compatibilityWarnings": { "message": "$1 compatibility warning(s) are available in the extension popup." }
+  "extensionName": {
+    "message": "YuanPick"
+  },
+  "extensionDescription": {
+    "message": "Pick photos and videos from Google Photos, then review and attach them to a ChatGPT draft without saving local copies."
+  },
+  "appTitle": {
+    "message": "YuanPick"
+  },
+  "appSubtitle": {
+    "message": "Photo & video attachments"
+  },
+  "checkingConnection": {
+    "message": "Checking Google Photos connection…"
+  },
+  "checkingGooglePhotosAccess": {
+    "message": "Google account authorized. Verifying Google Photos Picker access…"
+  },
+  "connected": {
+    "message": "Connected"
+  },
+  "connectedDetail": {
+    "message": "Google account authorized"
+  },
+  "pickerReadyDetail": {
+    "message": "Google Photos Picker verified and ready"
+  },
+  "connectGooglePhotos": {
+    "message": "Connect Google Photos"
+  },
+  "reconnect": {
+    "message": "Reconnect"
+  },
+  "chooseAnotherAccount": {
+    "message": "Choose another Google account"
+  },
+  "reconnectChromeAccount": {
+    "message": "Reconnect current Chrome account"
+  },
+  "connectedAccount": {
+    "message": "Account: $1"
+  },
+  "selectedGoogleAccount": {
+    "message": "Using the account selected in the official Google sign-in window."
+  },
+  "currentChromeAccount": {
+    "message": "Using Chrome profile account: $1"
+  },
+  "currentChromeAccountUnknown": {
+    "message": "Using the current Chrome profile Google account."
+  },
+  "useChromeAccount": {
+    "message": "Use current Chrome account (automatic renewal)"
+  },
+  "checkAuthReuse": {
+    "message": "Check authorization reuse"
+  },
+  "unboundWebReuse": {
+    "message": "Selected Google account · The current token worked. The account identifier for renewal after expiry is still unconfirmed."
+  },
+  "checkingAuthReuse": {
+    "message": "Checking silent access with Google Photos…"
+  },
+  "verifiedChromeReuse": {
+    "message": "Chrome account · Google Photos created, reread and deleted a test session without a sign-in request."
+  },
+  "verifiedWebReuse": {
+    "message": "Selected Google account · Google Photos created, reread and deleted a test session without a sign-in request."
+  },
+  "authReuseFailed": {
+    "message": "Silent authorization check failed. $1"
+  },
+  "chromeAccountMissing": {
+    "message": "Sign in to Chrome to use its account, or choose a Google account in Connection and privacy."
+  },
+  "chromeAccountChanged": {
+    "message": "The connected Chrome account has changed or signed out. Sign back into that profile or choose an account in Connection and privacy."
+  },
+  "useConnectionSettings": {
+    "message": "Open Connection and privacy to change how the extension connects."
+  },
+  "disconnect": {
+    "message": "Disconnect Google Photos"
+  },
+  "authorizationRequired": {
+    "message": "Connect your Google account to use Google Photos."
+  },
+  "authorizationFailed": {
+    "message": "Google Photos authorization failed. Please try connecting again."
+  },
+  "authorizationUnavailable": {
+    "message": "Google sign-in is temporarily unavailable. Check your connection and try again."
+  },
+  "accountChangeInProgress": {
+    "message": "The Google account connection is changing. Try again when it finishes."
+  },
+  "authorizationExpired": {
+    "message": "Google Photos authorization expired. Please reconnect your Google account."
+  },
+  "authorizationCancelled": {
+    "message": "Google Photos connection was cancelled."
+  },
+  "authorizationScopeMissing": {
+    "message": "Google Photos permission was not granted. Reconnect and allow the requested Google Photos access."
+  },
+  "diagnosticCode": {
+    "message": "Diagnostic code: $1"
+  },
+  "openingGooglePhotos": {
+    "message": "Opening Google Photos…"
+  },
+  "ready": {
+    "message": "Ready"
+  },
+  "error": {
+    "message": "Error"
+  },
+  "selectFromGooglePhotos": {
+    "message": "Select from Google Photos"
+  },
+  "maximumPhotos": {
+    "message": "Maximum media items"
+  },
+  "openChatGptFirst": {
+    "message": "Open ChatGPT in the active tab first."
+  },
+  "developmentBuildNotConfigured": {
+    "message": "Google connection is unavailable in this unconfigured build."
+  },
+  "options": {
+    "message": "Connection and privacy"
+  },
+  "connectionHeading": {
+    "message": "Google Photos connection"
+  },
+  "privacyPolicy": {
+    "message": "Privacy Policy"
+  },
+  "privacyPolicyChinese": {
+    "message": "Privacy Policy (Simplified Chinese)"
+  },
+  "privacySummary": {
+    "message": "Each batch requires confirmation before ChatGPT receives it. Uploads may start before you send a message."
+  },
+  "developerDocumentation": {
+    "message": "Developer documentation"
+  },
+  "disconnectComplete": {
+    "message": "Disconnected on this device. Review access in your Google Account."
+  },
+  "reconnectComplete": {
+    "message": "Google Photos was reconnected."
+  },
+  "connectComplete": {
+    "message": "Google Photos is connected."
+  },
+  "googlePhotosServiceUnavailable": {
+    "message": "Google Photos is temporarily unavailable. Please try again."
+  },
+  "googlePhotosPermissionDenied": {
+    "message": "Google Photos Picker access was rejected (403). Reconnect; if it persists, the extension OAuth/API configuration must be fixed by the maintainer."
+  },
+  "googlePhotosRequestTimedOut": {
+    "message": "Google Photos did not respond in time. Check your connection and try again."
+  },
+  "pickerOpeningFailed": {
+    "message": "Google Photos could not be opened. Please try again."
+  },
+  "pickerPageRejected": {
+    "message": "Google Photos also rejected a fresh link. In this Chrome profile, open Google Photos with the account connected to the extension, then click the photo icon in this chat again."
+  },
+  "pickerOpeningInterrupted": {
+    "message": "The previous Picker start was interrupted. Click Google Photos to try again."
+  },
+  "browserAuthorizationUnsupported": {
+    "message": "This browser does not support Chrome Google authorization for extensions. Use Google Chrome, or wait for an Edge-compatible OAuth build."
+  },
+  "addingPhotos": {
+    "message": "Adding images or videos…"
+  },
+  "photosAdded": {
+    "message": "$1 media file(s) added to ChatGPT."
+  },
+  "photosHandedOff": {
+    "message": "$1 media file(s) handed to ChatGPT. Check the attachment area."
+  },
+  "extensionUpdatedReload": {
+    "message": "The extension was updated. Save any unsent draft, then refresh this ChatGPT page and try again."
+  },
+  "videoDownloadPermissionMissing": {
+    "message": "Video download permission is not active. Reload the extension and accept its video host permission if Chrome asks. (VIDEO_PERMISSION_MISSING)"
+  },
+  "videoDownloadNetworkFailed": {
+    "message": "Google video download failed. Check that your network can reach googlevideo.com and try again. (VIDEO_NETWORK_ERROR)"
+  },
+  "compatibilityWarnings": {
+    "message": "$1 compatibility warning(s) are available in the extension popup."
+  },
+  "beforeConnect": {
+    "message": "Review how sharing works before connecting your Google account."
+  },
+  "noticeTitle": {
+    "message": "Before you connect"
+  },
+  "noticeScope": {
+    "message": "Google Photos Picker lets YuanPick read only photos and videos you choose, including names and metadata. The developer cannot browse your library."
+  },
+  "noticeAccount": {
+    "message": "To reconnect the same account, YuanPick checks your Google account ID (OpenID for web sign-in) and can show your Chrome profile email. It saves the ID and your choice on this device."
+  },
+  "noticeTransfer": {
+    "message": "Files are handled in browser memory. After you approve each selection, ChatGPT receives the files and may upload them before you send a message. OpenAI may use personal chats for training."
+  },
+  "noticeControl": {
+    "message": "No developer collection server. Google and OpenAI process data under their own privacy policies. Disconnect anytime in YuanPick."
+  },
+  "noticeAccept": {
+    "message": "Agree and continue"
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "noticeDeclined": {
+    "message": "Cancelled. No new access was requested."
+  },
+  "reviewExpired": {
+    "message": "This request is no longer active. Return to the original tab and try again."
+  },
+  "reviewPending": {
+    "message": "Review the request in the YuanPick window."
+  },
+  "reviewTitle": {
+    "message": "Attach to ChatGPT?"
+  },
+  "reviewCount": {
+    "message": "Selected files · $1"
+  },
+  "reviewText": {
+    "message": "ChatGPT may upload files and embedded metadata immediately, even if you never send the message. YuanPick cannot verify your settings or recall files."
+  },
+  "reviewRule": {
+    "message": "Use a private conversation in a workspace that excludes training, or a new chat after turning off “Improve the model for everyone”. Keep training off. Do not send feedback, use third-party actions or share this conversation."
+  },
+  "reviewCheck": {
+    "message": "I verified this destination excludes model training and will keep these files out of training and feedback."
+  },
+  "reviewHelp": {
+    "message": "Check data controls"
+  },
+  "reviewAction": {
+    "message": "Attach files"
+  },
+  "reviewWarning": {
+    "message": "Unsure? Cancel to keep these files out of ChatGPT."
+  },
+  "privacyHelp": {
+    "message": "Disconnecting clears local access. To remove a grant or files already shared, use the controls below."
+  },
+  "grantLink": {
+    "message": "Manage Google access"
+  },
+  "filesLink": {
+    "message": "Manage ChatGPT files"
+  },
+  "howTo": {
+    "message": "Open a private chat, select the YuanPick icon above the message box, then choose files in Google Photos."
+  },
+  "accountProtection": {
+    "message": "Sharing controls"
+  },
+  "limitLabel": {
+    "message": "Up to 20 MiB per image, 100 MiB per video and 200 MiB per batch. ChatGPT may apply other limits or decline videos."
+  },
+  "notConnected": {
+    "message": "Not connected"
+  }
 }

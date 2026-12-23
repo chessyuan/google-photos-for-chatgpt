@@ -1,22 +1,9 @@
-# Security policy
+# YuanPick security policy
 
-## Supported versions
+[简体中文](SECURITY.zh-CN.md)
 
-Security fixes are applied to the latest published release.
+Report a possible vulnerability privately through [GitHub private reporting](https://github.com/chessyuan/google-photos-for-chatgpt/security/advisories/new) when available. If disabled, request a private contact through the project without publishing the details. Include the affected version, sanitized reproduction steps, expected behavior and impact. Never submit credentials, private URLs, media, chats, profile identifiers or unredacted logs. Security fixes target the current maintained version. Legacy builds may retain access credentials locally.
 
-## Reporting a vulnerability
+The 1.4.0 release confines web tokens to trusted session memory. Chrome handles the native cache. A non-exportable Web Crypto key protects the minimal persistent binding. No extension-managed media archive, refresh token, client secret, analytics or remote executable code. See the [security boundaries](release/compliance/DATA-FLOW.md).
 
-Please use GitHub's private vulnerability reporting feature for this repository when available. Do not open a public issue containing access tokens, refresh tokens, credentials, private media URLs, personal filenames, or private account information.
-
-Include a concise impact description, affected version, reproduction steps with sanitized data, and any suggested mitigation. Never send a real Google or GitHub credential as a proof of concept.
-
-## Project security model
-
-- The extension has no custom backend.
-- Google OAuth is performed through `chrome.identity` and Google's official OAuth endpoints.
-- Selected media is held in memory and handed to the active ChatGPT page after explicit user selection.
-- Temporary Picker state is stored in `chrome.storage.session`. Chooser authorization is stored in `chrome.storage.local` restricted to `TRUSTED_CONTEXTS`, with a session copy; neither token copy is exposed to the ChatGPT content script. Tokens keep Google's expiry and are removed on disconnect. Silent renewal requires a verified account identifier and verifies the replacement token belongs to that account. Image bytes are not stored there.
-- The extension contains no Client Secret, refresh token, private key, analytics, telemetry, or maintainer-operated token service.
-- The production build uses a local-only extension page Content Security Policy.
-
-See [OAuth, privacy, and architecture](docs/OAUTH_PRIVACY_AND_ARCHITECTURE.md) for the full trust boundary and data flow.
+If access is suspected to be compromised, disconnect, remove grants at [Google](https://myaccount.google.com/connections), review the profile and remove recipient copies separately. No local encryption protects an already compromised browser. The browser cannot enforce an external recipient’s training or deletion behavior. [Privacy policy](PRIVACY.md)
