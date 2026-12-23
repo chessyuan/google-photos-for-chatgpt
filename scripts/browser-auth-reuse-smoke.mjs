@@ -31,7 +31,7 @@ try {
   await page.evaluate(async () => {
     await chrome.runtime.sendMessage({ type: 'GET_CONFIG' })
     await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
     await chrome.storage.session.clear()
     await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'fixture-primary' } })
   })
@@ -107,7 +107,7 @@ try {
   if (process.argv.includes('--google-network')) {
     await options.evaluate(async () => {
       await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
       await chrome.storage.session.clear()
     })
     const restarted = context.waitForEvent('serviceworker', { predicate: sw => sw.url() === root + 'background.js', timeout: 15_000 })

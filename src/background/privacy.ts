@@ -8,7 +8,7 @@ import { message } from '../shared/i18n'
 
 // Change on any material change to access, use, destination or retention.
 // The worker is the only writer. Never infer consent from an OAuth grant.
-export const NOTICE_VERSION = '2026-12-23.1'
+export const NOTICE_VERSION = '2026-12-23.2'
 const key = 'yuanpickNotice'
 let accepted = false
 let prompting = false
@@ -49,7 +49,6 @@ export async function initializePrivacy(): Promise<void> {
 export const hasConsent = () => accepted
 
 interface Review {
-  count?: number
   windowId?: number
   answer: (choice: boolean) => void
 }
@@ -58,7 +57,7 @@ const pending = new Map<string, Review>()
 // This UI runs only on chrome-extension://.../review.html. The host page
 // cannot inspect, simulate a click in, or write a decision to this window.
 export function reviewDecision(
-  request: { type: 'READ_REVIEW' | 'DECIDE_REVIEW'; key: string; decision?: 'allow' | 'cancel'; protectedDestination?: boolean },
+  request: { type: 'READ_REVIEW' | 'DECIDE_REVIEW'; key: string; decision?: 'allow' | 'cancel' },
   sender: chrome.runtime.MessageSender,
 ) {
   const review = pending.get(request.key)
@@ -67,20 +66,20 @@ export function reviewDecision(
     throw new UserFacingError(message('reviewExpired'))
   }
   if (request.type === 'DECIDE_REVIEW') {
-    review.answer(request.decision === 'allow' && (review.count === undefined || request.protectedDestination === true))
+    review.answer(request.decision === 'allow')
   }
-  return { ok: true as const, count: review.count }
+  return { ok: true as const }
 }
 
 export function reviewClosed(windowId: number) {
   for (const review of pending.values()) if (review.windowId === windowId) review.answer(false)
 }
 
-export async function requestReview(count?: number): Promise<boolean> {
+async function requestConsentNotice(): Promise<boolean> {
   const id = crypto.randomUUID()
   let finish!: (choice: boolean) => void
   const result = new Promise<boolean>((resolve) => { finish = resolve })
-  const review: Review = { count, answer: (choice) => { pending.delete(id); finish(choice) } }
+  const review: Review = { answer: (choice) => { pending.delete(id); finish(choice) } }
   pending.set(id, review)
   try {
     // Create first so the decision is bound to an owned window before its script runs.
@@ -103,7 +102,7 @@ export async function requireConsent() {
   prompting = true
   const generation = epoch
   try {
-    if (!await requestReview() || generation !== epoch) throw new UserFacingError(message('noticeDeclined'))
+    if (!await requestConsentNotice() || generation !== epoch) throw new UserFacingError(message('noticeDeclined'))
     await chrome.storage.local.set({ [key]: NOTICE_VERSION })
     if (generation !== epoch) {
       await chrome.storage.local.remove(key)

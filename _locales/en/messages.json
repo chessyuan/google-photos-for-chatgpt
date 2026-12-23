@@ -3,7 +3,7 @@
     "message": "YuanPick"
   },
   "extensionDescription": {
-    "message": "Pick photos and videos from Google Photos, then review and attach them to a ChatGPT draft without saving local copies."
+    "message": "Pick photos and videos in Google Photos and attach them directly to a ChatGPT draft without saving local copies."
   },
   "appTitle": {
     "message": "YuanPick"
@@ -141,7 +141,7 @@
     "message": "Privacy Policy (Simplified Chinese)"
   },
   "privacySummary": {
-    "message": "Each batch requires confirmation before ChatGPT receives it. Uploads may start before you send a message."
+    "message": "Choose Done in Google Photos to attach files to the draft. ChatGPT can start uploading before you send."
   },
   "developerDocumentation": {
     "message": "Developer documentation"
@@ -210,7 +210,7 @@
     "message": "To reconnect the same account, YuanPick checks your Google account ID (OpenID for web sign-in) and can show your Chrome profile email. It saves the ID and your choice on this device."
   },
   "noticeTransfer": {
-    "message": "Files are handled in browser memory. After you approve each selection, ChatGPT receives the files and may upload them before you send a message. OpenAI may use personal chats for training."
+    "message": "Choosing Done in Google Photos adds files directly to your ChatGPT draft via browser memory. Uploads may start before you send. Personal chats may be used for training. Use a private chat that excludes training and avoid feedback."
   },
   "noticeControl": {
     "message": "No developer collection server. Google and OpenAI process data under their own privacy policies. Disconnect anytime in YuanPick."
@@ -228,31 +228,10 @@
     "message": "This request is no longer active. Return to the original tab and try again."
   },
   "reviewPending": {
-    "message": "Review the request in the YuanPick window."
-  },
-  "reviewTitle": {
-    "message": "Attach to ChatGPT?"
-  },
-  "reviewCount": {
-    "message": "Selected files · $1"
-  },
-  "reviewText": {
-    "message": "ChatGPT may upload files and embedded metadata immediately, even if you never send the message. YuanPick cannot verify your settings or recall files."
-  },
-  "reviewRule": {
-    "message": "Use a private conversation in a workspace that excludes training, or a new chat after turning off “Improve the model for everyone”. Keep training off. Do not send feedback, use third-party actions or share this conversation."
-  },
-  "reviewCheck": {
-    "message": "I verified this destination excludes model training and will keep these files out of training and feedback."
+    "message": "Read the privacy notice in the YuanPick window."
   },
   "reviewHelp": {
     "message": "Check data controls"
-  },
-  "reviewAction": {
-    "message": "Attach files"
-  },
-  "reviewWarning": {
-    "message": "Unsure? Cancel to keep these files out of ChatGPT."
   },
   "privacyHelp": {
     "message": "Disconnecting clears local access. To remove a grant or files already shared, use the controls below."

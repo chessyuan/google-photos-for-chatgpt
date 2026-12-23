@@ -90,6 +90,7 @@ export type SessionLifecycleState =
 
 export interface PickerJob {
   id: string
+  targetRouteHash?: string
   targetTabId: number
   targetKind: TargetKind
   status: JobStatus
@@ -178,8 +179,8 @@ export type RuntimeRequest =
       maxItemCount?: number
       clickStartedAt?: number
     }
-  | { type: 'READ_REVIEW' | 'DECIDE_REVIEW'; key: string; decision?: 'allow' | 'cancel'; protectedDestination?: boolean }
-  | { type: 'REVIEW_TRANSFER' | 'VERIFY_HANDOFF'; jobId: string }
+  | { type: 'READ_REVIEW' | 'DECIDE_REVIEW'; key: string; decision?: 'allow' | 'cancel' }
+  | { type: 'BEGIN_TRANSFER' | 'VERIFY_HANDOFF'; jobId: string }
   | { type: 'WARM_PICKER' }
   | { type: 'GET_JOB'; targetTabId?: number }
   | { type: 'GET_CONFIG' }
@@ -194,7 +195,6 @@ export type RuntimeRequest =
 export type RuntimeResponse =
   | {
       ok: true
-      count?: number
       approved?: boolean
       job?: PublicJob
       readyJobs?: PublicJob[]

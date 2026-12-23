@@ -32,7 +32,7 @@ async function checkAssets() {
   const files = new Map([[ 'promo-1400x560.png',[1400,560]],['promo-440x280.png',[440,280]]])
   for (const size of [16,32,48,128,512]) files.set('yuanpick-'+size+'.png',[size,size])
   for (const locale of ['en','zh-CN']) {
-    for (const img of ['01-privacy','02-review','03-connection']) files.set(locale+'/'+img+'.png',[1280,800])
+    for (const img of ['01-privacy','02-privacy-dark','03-connection']) files.set(locale+'/'+img+'.png',[1280,800])
     const msg = json('dist/_locales/'+locale.replace('-','_')+'/messages.json')
     assert.equal(msg.extensionName.message,'YuanPick')
     assert.ok(msg.extensionDescription.message.length <= 132)

@@ -66,6 +66,7 @@ for (const file of names) {
     assert.equal(height, width)
   } else {
     const text = bytes.toString('utf8')
+    assert.doesNotMatch(text, /REVIEW_TRANSFER|protectedDestination|reviewCheck|reviewAction|id="transfer"|id="protected"/)
     assert.doesNotMatch(text, /RUN_PHASE2|gpfc-phase2|Phase [12]|test\.html|Developer tests|console\.(?:log|debug|info|error|warn)\(|sourceMappingURL|BEGIN [\w ]*PRIVATE KEY|client_secret|GOCSPX-|ya29\.[\w-]{10,}|AIza[\w-]{32,}/i)
     if (file.endsWith('.js')) {
       assert.doesNotMatch(text, /\beval\s*\(|new Function\s*\(|importScripts\s*\(|import\s*\(\s*['"`]https?:|https:\/\/apis\.google\.com\/js/)
@@ -106,7 +107,7 @@ for (const lang of ['en','zh_CN']) {
   const msgs = JSON.parse(assets.get('_locales/'+lang+'/messages.json'))
   assert.equal(msgs.extensionName.message,'YuanPick')
   assert.ok(msgs.extensionDescription.message.length <= 132)
-  for (const key of ['noticeScope','noticeTransfer','noticeControl','reviewRule','reviewCheck','noticeAccept','cancel']) assert.ok(msgs[key].message)
+  for (const key of ['noticeScope','noticeTransfer','noticeControl','noticeAccount','privacySummary','reviewHelp','noticeAccept','cancel']) assert.ok(msgs[key].message)
 }
 const bg = assets.get('background.js').toString()
 if (beta) {

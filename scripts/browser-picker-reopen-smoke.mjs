@@ -1,4 +1,4 @@
-import { approveFixture } from './review-fixture.mjs'
+import { watchForExtraNotice } from './review-fixture.mjs'
 /* global chrome, document */
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -16,6 +16,7 @@ const context = await chromium.launchPersistentContext(resolve('.cache/browser-p
   args: ['--disable-features=AutofillAiWalletPrivatePasses', '--enable-unsafe-extension-debugging', '--no-first-run'],
 })
 
+const assertNoExtraNotice = watchForExtraNotice(context)
 try {
   // These routes and the mock worker fetch below prevent access to live accounts.
   await context.route('https://**/*', (route) => route.abort())
@@ -56,7 +57,7 @@ try {
   await setup.goto('chrome-extension://' + id + '/picker-finished.html')
   await setup.evaluate(async () => {
     await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
   })
   const restarted = context.waitForEvent('serviceworker', { predicate: w => w.url().endsWith('/background.js') })
   await setup.evaluate(() => chrome.runtime.reload()).catch(() => undefined)
@@ -158,10 +159,11 @@ try {
   await secondPopup.waitForURL('https://photos.google.com/**')
   assert.ok(Date.now() - startedAt < 4000, 'A new Picker should not wait for the earlier completion check')
   await worker.evaluate(() => globalThis.__gpfcPickerTest.release())
-  await approveFixture(context)
+
   await chat.waitForFunction(() => document.querySelector('[data-testid="attachment-preview"]')?.textContent === 'synthetic.png', undefined, { timeout: 6000 })
   assert.equal(secondPopup.isClosed(), false, 'The older result must not close the newly opened Picker')
   console.log('Passed: actual extension aligns with the widened composer, stays visible in a long chat, reopens its popup, and attaches the earlier synthetic selection.')
+  assertNoExtraNotice()
 } finally {
   await context.close()
 }

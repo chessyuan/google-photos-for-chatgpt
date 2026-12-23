@@ -1,4 +1,4 @@
-import { approveFixture } from './review-fixture.mjs'
+import { watchForExtraNotice } from './review-fixture.mjs'
 /* global chrome, document */
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -15,6 +15,7 @@ const context = await chromium.launchPersistentContext(resolve('.cache/browser-p
     '--no-first-run', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'],
 })
 context.setDefaultTimeout(8000)
+const assertNoExtraNotice = watchForExtraNotice(context)
 try {
   const manager = await context.newPage()
   await manager.goto('chrome://extensions/')
@@ -29,7 +30,7 @@ try {
   await setup.evaluate(async () => {
     await chrome.runtime.sendMessage({ type: 'GET_CONFIG' })
     await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
     await chrome.storage.session.clear()
     await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'fixture' } })
   })
@@ -109,7 +110,7 @@ try {
     const dialogs = []
     picker.on('dialog', d => { dialogs.push(d.type()); void d.dismiss().catch(() => {}) })
     await picker.locator('#done').click()
-  await approveFixture(context)
+
     await chat.locator('[data-testid="attachment-preview"]').waitFor()
     const until = Date.now() + 6500
     while (Date.now() < until && !await worker.evaluate(id => globalThis.closeFixture.closed.includes(id), winId)) await delay(50)
@@ -124,6 +125,7 @@ try {
     console.log(mode + ': window removal event observed, window no longer exists, one attachment, intact draft, zero leave dialogs.')
     await chat.close()
   }
+  assertNoExtraNotice()
 } finally {
   await context.close()
 }

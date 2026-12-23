@@ -5,7 +5,6 @@ localizeDocument()
 const key = new URL(location.href).searchParams.get('key') ?? ''
 const allow = document.querySelector<HTMLButtonElement>('#allow')!
 const cancel = document.querySelector<HTMLButtonElement>('#cancel')!
-const protectedDestination = document.querySelector<HTMLInputElement>('#protected')!
 const error = document.querySelector<HTMLElement>('#error')!
 let waiting = true
 
@@ -28,7 +27,7 @@ async function decide(decision: 'allow' | 'cancel') {
   if (decision === 'allow' && allow.disabled) return
   waiting = false
   allow.disabled = true
-  const result = await send({ type: 'DECIDE_REVIEW', key, decision, protectedDestination: protectedDestination.checked })
+  const result = await send({ type: 'DECIDE_REVIEW', key, decision })
   if (result.ok || decision === 'cancel') window.close()
   else expired()
 }
@@ -42,16 +41,8 @@ document.addEventListener('keydown', event => {
 async function showReview() {
   const result = await send({ type: 'READ_REVIEW', key })
   if (!result.ok) return expired()
-  if (result.count === undefined) {
-    document.querySelector<HTMLElement>('#notice')!.hidden = false
-    allow.disabled = false
-  } else {
-    document.querySelector<HTMLElement>('#transfer')!.hidden = false
-    document.querySelector<HTMLElement>('#count')!.textContent = message('reviewCount', String(result.count))
-    allow.textContent = message('reviewAction')
-    protectedDestination.checked = false
-    protectedDestination.onchange = () => { allow.disabled = !waiting || !protectedDestination.checked }
-  }
+  document.querySelector<HTMLElement>('#notice')!.hidden = false
+  allow.disabled = false
   // This short-lived view owns an outstanding request. A worker restart
   // invalidates that request. Never restore an approval from a previous view.
   const timer = window.setInterval(async () => {

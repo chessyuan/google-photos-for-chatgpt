@@ -107,9 +107,9 @@ async function attachReadyJob(job: PublicJob): Promise<void> {
 
 async function attachFilesForJob(job: PublicJob): Promise<void> {
   const destination = location.href
-  const decision = await sendRequest({ type: 'REVIEW_TRANSFER', jobId: job.id })
-  if (!decision.ok) throw new Error(decision.error)
-  if (!decision.approved) return
+  const transfer = await sendRequest({ type: 'BEGIN_TRANSFER', jobId: job.id })
+  if (!transfer.ok) throw new Error(transfer.error)
+  if (!transfer.approved) return
   if (location.href !== destination) {
     await sendRequest({ type: 'CANCEL_JOB', jobId: job.id })
     throw new Error(message('reviewExpired'))

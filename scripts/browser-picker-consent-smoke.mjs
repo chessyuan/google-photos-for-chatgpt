@@ -1,4 +1,4 @@
-import { approveFixture } from './review-fixture.mjs'
+import { watchForExtraNotice } from './review-fixture.mjs'
 /* global chrome, document, window */
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -27,6 +27,7 @@ async function waitForPage(matches) {
   throw Error('Expected fixture page did not open in ' + mode + ' mode')
 }
 
+const assertNoExtraNotice = watchForExtraNotice(context)
 try {
   await context.route('https://**/*', route => route.abort())
   await context.route('https://photos.google.com/**', route => route.fulfill({
@@ -51,7 +52,7 @@ try {
   await setup.goto(root + 'picker-finished.html')
   await setup.evaluate(async () => {
     await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
     await chrome.storage.session.clear()
     await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'fixture' } })
   })
@@ -157,7 +158,7 @@ try {
   const popupId = await worker.evaluate(async () => Object.values((await chrome.storage.session.get('gpfcJobs')).gpfcJobs)
     .find(job => job.status === 'picking').pickerWindowId)
   await picker.locator('#done').click()
-  await approveFixture(context)
+
   await chat.locator('[data-testid="attachment-preview"]').waitFor({ timeout: 8000 })
   const closedAt = Date.now() + 5000
   while (await worker.evaluate(id => chrome.tabs.query({ windowId: id }).then(tabs => tabs.length, () => 0), popupId)) {
@@ -172,6 +173,7 @@ try {
     return { rejected, dialogs, done, lists }
   }), { rejected: true, dialogs: 1, done: 1, lists: 1 })
   console.log('Passed in Chrome: ' + mode + ' 401, one click to consent, 12.5 s decision, one Done, zero beforeunload dialogs, popup gone, one attachment and an intact draft.')
+  assertNoExtraNotice()
 } finally {
   await context.close()
 }

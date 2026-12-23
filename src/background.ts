@@ -1,4 +1,4 @@
-import { hasConsent, initializePrivacy, requestReview, requireConsent, reviewClosed, reviewDecision, withdrawConsent } from './background/privacy'
+import { hasConsent, initializePrivacy, requireConsent, reviewClosed, reviewDecision, withdrawConsent } from './background/privacy'
 import { forgetJobs } from './background/job-store'
 import {
   AUTH_RENEWAL_ALARM,
@@ -627,11 +627,21 @@ async function failJob(job: PickerJob, error: unknown): Promise<void> {
   await cleanupSession(job)
 }
 
+// Keep only a per-job digest in session memory. A tab can change chats
+// without a document reload while the Google Picker is still open.
+async function routeHash(jobId: string, targetUrl: string): Promise<string> {
+  const url = new URL(targetUrl)
+  const route = [jobId, url.pathname, url.searchParams.get('temporary-chat')]
+  const bytes = new TextEncoder().encode(JSON.stringify(route))
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))))
+}
+
 async function targetTabExists(job: PickerJob): Promise<boolean> {
   try {
     const tab = await chrome.tabs.get(job.targetTabId)
     if (job.targetKind === 'chatgpt') {
-      return Boolean(tab.url?.startsWith('https://chatgpt.com/'))
+      if (!tab.url?.startsWith('https://chatgpt.com/')) return false
+      return !job.targetRouteHash || job.targetRouteHash === await routeHash(job.id, tab.url)
     }
     return true
   } catch {
@@ -805,7 +815,7 @@ async function finalizeSelection(job: PickerJob): Promise<void> {
     ensureJobActive(job)
     transitionJobSession(job, 'METADATA_READY')
     job.status = 'ready'
-    job.message = message('reviewPending')
+    job.message = message('addingPhotos')
     const readyPersistence = putJob(job)
     await notifyJob(job)
     await readyPersistence
@@ -1236,7 +1246,7 @@ async function beginPicker(
 async function resolveTarget(
   request: Extract<RuntimeRequest, { type: 'START_PICKER' }>,
   sender: chrome.runtime.MessageSender,
-): Promise<{ tabId: number; kind: TargetKind }> {
+): Promise<{ tabId: number; kind: TargetKind; targetUrl: string }> {
   const tabId = request.targetTabId ?? sender.tab?.id
   if (tabId === undefined) {
     throw new UserFacingError('No target browser tab was provided.')
@@ -1261,7 +1271,7 @@ async function resolveTarget(
   ) {
     throw new UserFacingError('Invalid extension target.')
   }
-  return { tabId, kind }
+  return { tabId, kind, targetUrl: tab.url ?? targetUrl ?? '' }
 }
 
 async function startPicker(
@@ -1274,7 +1284,7 @@ async function startPicker(
     'click timestamp',
     request.clickStartedAt ?? performance.timeOrigin + performance.now(),
   )
-  const { tabId, kind } = await resolveTarget(request, sender)
+  const { tabId, kind, targetUrl } = await resolveTarget(request, sender)
   const existing = await getLatestJobForTab(tabId)
   if (existing?.status === 'picking' && existing.expireTime && Date.parse(existing.expireTime) <= Date.now()) {
     // A suspended worker's polling timer may not have fired yet. Keep the
@@ -1367,6 +1377,8 @@ async function startPicker(
   job.performanceTrace = createPerformanceTrace(job.id, request.clickStartedAt)
   activePickerStartsByTab.set(tabId, job)
   try {
+    if (kind === 'chatgpt') job.targetRouteHash = await routeHash(job.id, targetUrl)
+    if (generation !== authMaintenanceGeneration || !hasConsent()) throw new UserFacingError(message('reviewExpired'))
     await putJob(job)
     const taken =
       kind === 'chatgpt'
@@ -1485,7 +1497,7 @@ function isRuntimeRequest(value: unknown): value is RuntimeRequest {
   if (!value || typeof value !== 'object' || !('type' in value)) return false
   const type = (value as { type: unknown }).type
   return [
-    'READ_REVIEW', 'DECIDE_REVIEW', 'REVIEW_TRANSFER', 'VERIFY_HANDOFF',
+    'READ_REVIEW', 'DECIDE_REVIEW', 'BEGIN_TRANSFER', 'VERIFY_HANDOFF',
     'START_PICKER',
     'WARM_PICKER',
     'GET_JOB',
@@ -1532,24 +1544,31 @@ async function handleRequest(
     } else throw new UserFacingError(message('noticeDeclined'))
   }
   switch (request.type) {
-    case 'REVIEW_TRANSFER':
+    case 'BEGIN_TRANSFER':
     case 'VERIFY_HANDOFF': {
       const job = await getJob(request.jobId)
       const documentId = sender.documentId
       if (!fromChat || !documentId || sender.frameId !== 0 || !job || job.targetTabId !== sender.tab?.id || accountChange) {
         throw new UserFacingError(message('reviewExpired'))
       }
-      if (request.type === 'VERIFY_HANDOFF') {
-        const permit = transfers.get(job.id)
-        transfers.delete(job.id)
-        return { ok: true, approved: job.status === 'attaching' && permit?.documentId === documentId && permit.claimed }
-      }
-      if (job.status !== 'ready' || !job.mediaItems?.length) throw new UserFacingError(message('reviewExpired'))
       const generation = authMaintenanceGeneration
-      const allow = await requestReview(job.mediaItems.length)
-      if (generation !== authMaintenanceGeneration || !hasConsent() || job.status !== 'ready') return { ok: true, approved: false }
-      if (!allow || !await targetTabExists(job)) {
+      const validTarget = await targetTabExists(job)
+      if (generation !== authMaintenanceGeneration || !hasConsent() || accountChange) return { ok: true, approved: false }
+      if (!validTarget) {
         await handleRequest({ type: 'CANCEL_JOB', jobId: job.id }, sender)
+        throw new UserFacingError(message('reviewExpired'))
+      }
+      const permit = transfers.get(job.id)
+      if (request.type === 'VERIFY_HANDOFF') {
+        if (job.status !== 'attaching' || permit?.documentId !== documentId || !permit.claimed) {
+          return { ok: true, approved: false }
+        }
+        transfers.delete(job.id)
+        return { ok: true, approved: true }
+      }
+      // Picker Done is the user's action. Bind the download to this document
+      // without opening another window or accepting a result from another tab.
+      if (job.status !== 'ready' || !job.mediaItems?.length || activeStreams.has(job.id)) {
         return { ok: true, approved: false }
       }
       transfers.set(job.id, { documentId, claimed: false })
@@ -1691,15 +1710,15 @@ chrome.runtime.onConnect.addListener((port) => {
     portController?.abort()
   })
 
-  port.onMessage.addListener((message: DownloadPortMessage) => {
-    if (message.type !== 'START_DOWNLOAD' || activeStreams.has(jobId)) return
+  port.onMessage.addListener((command: DownloadPortMessage) => {
+    if (command.type !== 'START_DOWNLOAD' || activeStreams.has(jobId)) return
     const streamController = new AbortController()
     portController = streamController
     activeStreams.set(jobId, streamController)
     let downloadJob: PickerJob | undefined
 
     void (async () => {
-      if (!await privacyReady || !hasConsent() || accountChange) throw new UserFacingError('Review required.')
+      if (!await privacyReady || !hasConsent() || accountChange) throw new UserFacingError(message('reviewExpired'))
       const job = await getJob(jobId)
       if (!job) throw new UserFacingError('Picker download job was not found.')
       if (port.sender?.tab?.id !== job.targetTabId) {
@@ -1713,7 +1732,7 @@ chrome.runtime.onConnect.addListener((port) => {
       if (job.targetKind === 'chatgpt' || import.meta.env.MODE === 'production') {
         const permit = transfers.get(job.id)
         if (!permit || permit.claimed || permit.documentId !== port.sender?.documentId ||
-          port.sender.frameId !== 0 || !port.sender.url?.startsWith('https://chatgpt.com/')) throw new UserFacingError('Review required.')
+          port.sender.frameId !== 0 || !port.sender.url?.startsWith('https://chatgpt.com/')) throw new UserFacingError(message('reviewExpired'))
         permit.claimed = true
       }
       downloadJob = job
@@ -1728,7 +1747,7 @@ chrome.runtime.onConnect.addListener((port) => {
       await streamJobToPort(
         port,
         job,
-        message.supportsBinary === true,
+        command.supportsBinary === true,
         streamController.signal,
         undefined,
         async (result) => {

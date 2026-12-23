@@ -66,7 +66,7 @@ try {
   assert.equal((await setup.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_CONFIG' }))).ok, true)
   await setup.evaluate(async () => {
     await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
     await chrome.storage.session.clear()
   })
   const worker = await reloadWorker(setup)

@@ -1,11 +1,11 @@
-/* global chrome, document */
+/* global chrome, document, history */
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
-import { reviewPage } from './review-fixture.mjs'
+import { reviewPage, watchForExtraNotice } from './review-fixture.mjs'
 
 const zh = process.argv.includes('--zh')
 const lang = zh ? 'zh-CN' : 'en'
@@ -52,7 +52,7 @@ try {
   await setup.evaluate(async () => {
     await chrome.storage.local.clear()
     await chrome.storage.session.clear()
-    await chrome.storage.local.set({ yuanpickNotice: 'obsolete', gpfcGoogleWebOAuth: { token: 'synthetic-legacy', loginHint: 'old' } })
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1', gpfcGoogleWebOAuth: { token: 'synthetic-legacy', loginHint: 'old' } })
   })
   const restart = context.waitForEvent('serviceworker', { predicate: w => w.url() === root + 'background.js' })
   await setup.evaluate(() => chrome.runtime.reload()).catch(() => undefined)
@@ -78,12 +78,19 @@ try {
         if (init.method === 'DELETE') { stats.deletes++; return new Response(null, { status: 204 }) }
         if (url.pathname === '/v1/sessions') return Response.json(session('selection-' + ++stats.next))
         if (url.pathname.startsWith('/v1/sessions/')) return Response.json(session(url.pathname.split('/').at(-1)))
+        if (url.pathname === '/v1/mediaItems' && stats.video) return Response.json({ mediaItems: [{
+          id: 'clip', type: 'VIDEO', mediaFile: {
+            filename: 'clip.mp4', mimeType: 'video/mp4', baseUrl: 'https://lh3.googleusercontent.com/clip',
+            mediaFileMetadata: { videoMetadata: { processingStatus: 'READY' } },
+          },
+        }] })
         if (url.pathname === '/v1/mediaItems') return Response.json({ mediaItems: ['snow', 'river'].map(id => ({
           id, type: 'PHOTO', mediaFile: { filename: id + '.png', mimeType: 'image/png', baseUrl: 'https://lh3.googleusercontent.com/' + id },
         })) })
       }
       if (url.hostname === 'lh3.googleusercontent.com') {
         stats.bytes++
+        if (url.pathname.startsWith('/clip')) return new Response(Uint8Array.of(0,1,2,3), { headers: { 'content-type': 'video/mp4' } })
         return new Response(Uint8Array.of(137,80,78,71), { headers: { 'content-type': 'image/png' } })
       }
       throw Error('Unexpected network request')
@@ -112,6 +119,9 @@ try {
   await button.click()
   const notice = await reviewPage(context, '#notice')
   await capture(notice, '01-privacy', 'light')
+  await capture(notice, '02-privacy-dark', 'dark')
+  assert.equal(await notice.locator('#protected, #transfer').count(), 0)
+  assert.match(await notice.locator('#notice').innerText(), zh ? /点“完成”/ : /Choosing Done/)
   const policyOpened = context.waitForEvent('page')
   await notice.locator('nav a').first().click()
   const policy = await policyOpened
@@ -130,37 +140,68 @@ try {
   await chat.bringToFront()
   await button.click()
   const consent = await reviewPage(context, '#notice')
-  const pickerPromise = context.waitForEvent('page')
-  await consent.locator('#allow').click()
-  async function finish(next) {
+  const assertNoExtraNotice = watchForExtraNotice(context)
+  async function openPicker(trigger) {
+    const next = context.waitForEvent('page')
+    await trigger.click()
     const picker = await next
     await picker.waitForURL('https://photos.google.com/**', { waitUntil: 'commit' })
-    const selection = new URL(picker.url()).pathname.split('/')[2]
-    await worker.evaluate(selection => { globalThis.stats.picked.push(selection) }, selection)
-    return reviewPage(context)
+    return picker
   }
-  const review = await finish(pickerPromise)
+  async function finish(picker) {
+    const selection = new URL(picker.url()).pathname.split('/')[2]
+    const closed = picker.waitForEvent('close')
+    await worker.evaluate(selection => { globalThis.stats.picked.push(selection) }, selection)
+    await closed
+  }
+  const firstPicker = await openPicker(consent.locator('#allow'))
   assert.equal((await snapshot()).bytes, 0)
-  assert.equal(await review.locator('#allow').isDisabled(), true)
-  await capture(review, '02-review', 'dark')
-  await review.locator('#cancel').click()
+  const cancelled = await options.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'https://chatgpt.com/*' }).then(tabs => tabs.filter(t => t.active))
+    const { job } = await chrome.runtime.sendMessage({ type: 'GET_JOB', targetTabId: tab.id })
+    const response = await chrome.runtime.sendMessage({ type: 'CANCEL_JOB', jobId: job.id })
+    return response.job.status
+  })
+  assert.equal(cancelled, 'cancelled')
   await delay(350)
+  assert.equal(firstPicker.isClosed(), true)
   assert.equal((await snapshot()).bytes, 0)
   assert.equal(await chat.locator('input').evaluate(el => el.files.length), 0)
   assert.ok((await snapshot()).deletes > 0)
   await chat.bringToFront()
-  const pick = context.waitForEvent('page')
-  await button.click()
-  const allowed = await finish(pick)
-  await allowed.locator('#protected').check()
-  await allowed.locator('#allow').click()
-  await chat.getByText('snow.png').waitFor()
-  await chat.getByText('river.png').waitFor()
-  assert.equal((await snapshot()).bytes, 2)
-  assert.equal(await other.locator('input').evaluate(el => el.files.length), 0)
-  assert.equal(await other.locator('textarea').inputValue(), 'different draft')
+  const movedPicker = await openPicker(button)
+  await chat.evaluate(() => history.pushState({}, '', '/c/different'))
+  await finish(movedPicker)
+  await delay(350)
+  assert.equal((await snapshot()).bytes, 0)
+  assert.equal(await chat.locator('input').evaluate(el => el.files.length), 0)
+  await chat.evaluate(() => history.pushState({}, '', '/'))
+  for (const batch of [1, 2]) {
+    await chat.bringToFront()
+    const picker = await openPicker(button)
+    assert.equal((await snapshot()).bytes, 2 * (batch - 1))
+    await finish(picker)
+    await chat.getByText('snow.png', { exact: true }).nth(batch - 1).waitFor()
+    await chat.getByText('river.png', { exact: true }).nth(batch - 1).waitFor()
+    assert.equal((await snapshot()).bytes, 2 * batch)
+    assert.equal(await chat.locator('[data-testid="attachment-preview"]').count(), 2 * batch)
+    assert.equal(await other.locator('input').evaluate(el => el.files.length), 0)
+    assert.equal(await other.locator('textarea').inputValue(), 'different draft')
+    assert.equal(await chat.locator('textarea').inputValue(), 'private draft')
+    assertNoExtraNotice()
+  }
+  console.log('Cancel and switching chats prevented downloads. Two consecutive selections attached once each with zero extra prompts. Both drafts intact.')
+  await worker.evaluate(() => { globalThis.stats.video = true })
+  await chat.bringToFront()
+  await finish(await openPicker(button))
+  await chat.getByText('clip.mp4', { exact: true }).waitFor()
+  assert.equal(await chat.locator('[data-testid="attachment-preview"]').count(), 5)
+  assert.equal(await chat.locator('input').evaluate(el => el.files[0].type), 'video/mp4')
+  assert.equal((await snapshot()).bytes, 5)
   assert.equal(await chat.locator('textarea').inputValue(), 'private draft')
-  console.log('Rejected batch had zero downloads. Next batch transferred two files once to its original tab only. Both drafts intact.')
+  assert.equal(await other.locator('input').evaluate(el => el.files.length), 0)
+  assertNoExtraNotice()
+  console.log('A ready video also attached directly, without sending the message.')
   await options.reload()
   await options.locator('.connection-dot.connected').waitFor()
   await capture(options, '03-connection', 'light')

@@ -1,6 +1,6 @@
 # YuanPick privacy policy
 
-Effective 23 December 2026 · Notice 2026-12-23.1 · YuanPick 1.4.0 · Independent open-source extension maintained by chessyuan.
+Effective 23 December 2026 · Notice 2026-12-23.2 · YuanPick 1.4.2 · Independent open-source extension maintained by chessyuan.
 
 ## What you choose
 
@@ -12,11 +12,11 @@ Google Photos Picker lets YuanPick read only items you explicitly select in a se
 
 Chrome Identity can provide the current profile ID and email to identify the connected account and prevent account changes. Email is shown in the extension and is not saved by YuanPick. A separately chosen Google account may use OpenID to return a stable account identifier for same-account renewal. Google receives OAuth requests, account hints, token validation or revocation requests, Picker session operations and downloads. YuanPick does not ask for your Google password. Chrome and Google control their own sign-in state.
 
-After consent, opening a supported tab, returning to it or checking the connection can silently renew access and prepare an empty Picker session. This does not select or download photos. YuanPick checks the destination tab, locates upload controls, observes attachment UI changes and looks for specific connection errors in its own Picker window. It does not collect chat history, read draft text for transfer, send a message, or build browsing profiles.
+After consent, opening a supported tab, returning to it or checking the connection can silently renew access and prepare an empty Picker session. This does not select or download photos. YuanPick checks the destination tab and temporarily keeps a per-selection hash of the chat path and temporary chat setting in session memory to detect a switch. It locates upload controls, observes attachment UI changes and looks for specific connection errors in its own Picker window. It does not collect chat history, read draft text for transfer, send a message, or build browsing profiles.
 
 ## What reaches OpenAI
 
-Before downloading a batch, YuanPick asks for a separate decision. If you confirm, your browser passes the chosen files, including filenames, file type, date information and any embedded metadata, to the upload controls on chatgpt.com. ChatGPT can start uploading before you send a message, even if the draft is later abandoned. The extension does not send OAuth tokens, Google account identifiers or Picker links to ChatGPT. Uploading can make data available to OpenAI and to others with access to that conversation or workspace.
+Check the destination before choosing Done in Google Photos. Cancel in the Picker if unsure. Done starts the download and adds the selection to the original draft without another prompt. Your browser passes the chosen files, including filenames, file type, date information and any embedded metadata, to the upload controls on chatgpt.com. ChatGPT can start uploading before you send a message, even if the draft is later abandoned. The extension does not send OAuth tokens, Google account identifiers or Picker links to ChatGPT. Uploading can make data available to OpenAI and to others with access to that conversation or workspace.
 
 Personal ChatGPT content may be used to train models. Only continue in a private destination that excludes training. If using a personal account, turn off “Improve the model for everyone” first and start a new conversation. Keep it off. Never submit feedback about this conversation, share it or use third-party actions. Feedback can make the conversation eligible for training even after opt-out. YuanPick cannot inspect or enforce OpenAI settings, agreements, retention, access or later actions. Cancel if uncertain. See [OpenAI data controls](https://help.openai.com/en/articles/7730893) and [training and feedback](https://help.openai.com/en/articles/5722486).
 

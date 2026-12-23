@@ -81,9 +81,6 @@ input[type=number] { width:90px; padding:6px 8px; border-radius:9px }
 .review h2 { font-size:24px; letter-spacing:-.65px; margin-bottom:10px }
 .review section p { margin-top:12px }
 .highlight { background:var(--wash); font-size:inherit; padding:13px 16px }
-#count { color:var(--accent) }
-.attest { display:flex; align-items:flex-start; gap:10px; font-weight:600; margin-top:16px; cursor:pointer }
-.attest input { flex:none; margin:3px 0 0; width:18px; height:18px; accent-color:var(--accent) }
 footer { justify-content:flex-end; margin-top:22px; padding-top:18px; border-top:1px solid var(--line) }
 @media(max-width:600px) {
   .page-body { display:block; padding:0; background:var(--paper) }

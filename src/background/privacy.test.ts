@@ -2,7 +2,7 @@ import { webcrypto } from 'node:crypto'
 import 'fake-indexeddb/auto'
 import { openBinding, sealBinding } from './account-binding'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hasConsent, initializePrivacy, NOTICE_VERSION, requestReview, requireConsent, reviewClosed, reviewDecision, withdrawConsent } from './privacy'
+import { hasConsent, initializePrivacy, NOTICE_VERSION, requireConsent, reviewClosed, reviewDecision, withdrawConsent } from './privacy'
 import { PICKER_SCOPE, WEB_OAUTH_STORAGE_KEY } from '../shared/constants'
 
 describe('worker disclosure boundary', () => {
@@ -99,10 +99,21 @@ describe('worker disclosure boundary', () => {
     expect(hasConsent()).toBe(false)
   })
 
-  it('requires a separate destination decision even from the genuine window', async () => {
-    const pending = requestReview(3)
+  it('asks once when upgrading from batch review and reuses consent across worker restarts', async () => {
+    disk.yuanpickNotice = '2026-12-23.1'
+    memory.gpfcJobs = { stale: { status: 'ready' } }
+    await initializePrivacy()
+    expect(memory.gpfcJobs).toBeUndefined()
+    expect(hasConsent()).toBe(false)
+    const pending = requireConsent()
     await vi.waitFor(() => expect(url).not.toBe(''))
+    await expect(requireConsent()).rejects.toThrow()
     reviewDecision(approve(), sender())
-    await expect(pending).resolves.toBe(false)
+    await pending
+    await requireConsent()
+    await initializePrivacy()
+    await requireConsent()
+    expect(hasConsent()).toBe(true)
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1)
   })
 })

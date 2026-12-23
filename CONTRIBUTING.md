@@ -6,7 +6,7 @@ Thank you for helping improve YuanPick.
 
 - Search existing issues first.
 - Do not include OAuth tokens, credentials, private photo URLs, private filenames, or account data.
-- For attachment failures, state whether the selection or transfer review was reached.
+- For attachment failures, state whether the Picker opened and whether you chose Done.
 - Include Chrome or Edge version, extension version, and a redacted error message.
 
 ## Development workflow

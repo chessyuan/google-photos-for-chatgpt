@@ -1,4 +1,4 @@
-import { approveFixture } from './review-fixture.mjs'
+import { watchForExtraNotice } from './review-fixture.mjs'
 /* global chrome, document, window */
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -66,6 +66,7 @@ async function instrument(worker) {
   })
 }
 
+const assertNoExtraNotice = watchForExtraNotice(context)
 try {
   await context.route('https://**/*', route => route.abort())
   const unusableLinks = new Set()
@@ -97,7 +98,7 @@ try {
   await setup.evaluate(async () => {
     await chrome.storage.session.clear()
     await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
     await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'idle-fixture' } })
   })
   const ready = context.waitForEvent('serviceworker', { predicate: w => w.url() === root + 'background.js' })
@@ -232,7 +233,7 @@ try {
     if (mode !== 'already-selected') {
       await picker.getByRole('button', { name: '完成' }).click()
     }
-    await approveFixture(context)
+
     attached.push(selected + '.png')
     await chat.getByText(selected + '.png', { exact: true }).waitFor()
     await closed
@@ -242,6 +243,7 @@ try {
     assert.equal(chatNavigations, 0)
     console.log(mode + ': first click delivered one attachment, preserved scroll and draft, and recorded zero chat navigations.')
   }
+  assertNoExtraNotice()
 } finally {
   await context.close()
 }

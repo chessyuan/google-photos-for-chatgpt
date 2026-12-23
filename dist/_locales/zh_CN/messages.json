@@ -3,7 +3,7 @@
     "message": "YuanPick"
   },
   "extensionDescription": {
-    "message": "从 Google 相册选择照片和视频，确认后添加到 ChatGPT 草稿，无需先下载到本地。"
+    "message": "从 Google 相册选择照片和视频，点“完成”即可直接添加到 ChatGPT 草稿，无需先下载到本地。"
   },
   "appTitle": {
     "message": "YuanPick"
@@ -141,7 +141,7 @@
     "message": "隐私政策（简体中文）"
   },
   "privacySummary": {
-    "message": "仅可添加你主动选中的文件。每批文件都需再次确认，ChatGPT 可能在消息发送前就开始上传。"
+    "message": "在 Google 相册点“完成”即可添加到草稿。发送消息前，ChatGPT 就可能开始上传。"
   },
   "developerDocumentation": {
     "message": "开发者文档"
@@ -201,7 +201,7 @@
     "message": "连接 Google 账号前，请先了解文件如何分享。"
   },
   "noticeTitle": {
-    "message": "连接前请确认"
+    "message": "连接前请阅读"
   },
   "noticeScope": {
     "message": "YuanPick 只能通过 Google 相册选择器读取你选中的照片、视频及其文件名和元数据。开发者无法查看你的相册。"
@@ -210,7 +210,7 @@
     "message": "为重连同一账号，扩展会核对并在本机保存 Google 账号标识和你的选择。网页登录使用 OpenID，Chrome 账号可能显示邮箱。"
   },
   "noticeTransfer": {
-    "message": "文件在浏览器内存中处理。每批确认后，文件交给 ChatGPT，可能在你发送消息前就开始上传。OpenAI 可能使用个人版聊天内容训练模型。"
+    "message": "在 Google 相册点“完成”后，文件会经浏览器内存直接添加到 ChatGPT 草稿，发送消息前就可能开始上传。个人版内容可能用于训练，请仅在排除模型训练的私密对话中使用，并避免提交反馈。"
   },
   "noticeControl": {
     "message": "开发者没有数据收集服务器。Google 与 OpenAI 各自按其隐私政策处理数据。你可以随时在 YuanPick 中断开连接。"
@@ -228,31 +228,10 @@
     "message": "请求已失效，请返回原标签页重试。"
   },
   "reviewPending": {
-    "message": "请在 YuanPick 窗口中确认。"
-  },
-  "reviewTitle": {
-    "message": "添加到 ChatGPT？"
-  },
-  "reviewCount": {
-    "message": "已选文件 · $1"
-  },
-  "reviewText": {
-    "message": "即使没有发送消息，ChatGPT 也可能立即上传文件及其内嵌元数据。YuanPick 无法核实你的设置或撤回文件。"
-  },
-  "reviewRule": {
-    "message": "请使用已禁止训练的工作区中的私密对话，或关闭“为所有人改进模型”后新建对话。保持训练关闭，不提交反馈、不调用第三方操作、不分享此对话。"
-  },
-  "reviewCheck": {
-    "message": "我已核实当前对话不用于模型训练，并会确保这些文件不用于训练或反馈。"
+    "message": "请先阅读 YuanPick 窗口中的隐私说明。"
   },
   "reviewHelp": {
     "message": "查看数据控制说明"
-  },
-  "reviewAction": {
-    "message": "确认添加附件"
-  },
-  "reviewWarning": {
-    "message": "如果无法确认，请取消，本次文件不会交给 ChatGPT。"
   },
   "privacyHelp": {
     "message": "断开连接会清除本机授权。已授予的访问权限和已分享的文件可通过下方入口管理。"

@@ -47,7 +47,7 @@ try {
   const expiry = await page.evaluate(async () => {
     await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
     await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1' })
+    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
     const expiresAt = Date.now() + 3600_000
     await chrome.storage.session.set({ gpfcGoogleWebOAuth: {
       token: 'synthetic-before-reload', expiresAt, selectedAt: 123, loginHint: 'synthetic-account',

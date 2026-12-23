@@ -1,5 +1,12 @@
 # Changelog / 更新日志
 
+## 1.4.2 · 2026-12-23
+
+- Choosing Done in Google Photos attaches the selected files directly to the original draft. Cancel in the Picker to stop. YuanPick does not send messages. The updated privacy notice appears once on upgrade.
+- The extension checks the conversation path, tab and receiving document before handing off files. It stops if the chat changes. The small 18 px pinwheel is unchanged.
+- 在 Google 相册点“完成”后，文件直接添加到原对话草稿，不再弹出“确认添加附件”。要放弃请在选择器中取消。扩展不会发送消息。升级后首次使用会显示一次新的隐私说明。
+- 添加前核对对话路径、标签页及接收文档，切换对话时停止添加。保留 18 像素小风车。
+
 ## 1.4.1 · 2026-12-23
 
 - Restored the small 18 px pinwheel above the ChatGPT composer. It fades when idle and retains the same 32 px click target. The toolbar icon and account settings are unchanged.

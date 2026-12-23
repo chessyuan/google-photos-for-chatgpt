@@ -59,5 +59,9 @@ describe('pending selections in the ChatGPT content script', () => {
     expect(mocks.download.mock.calls[1]?.[0]).toBe('second')
     await vi.waitFor(() => expect(sendMessage.mock.calls.filter(([value]) => value.type === 'ATTACH_RESULT')).toHaveLength(2))
     expect(mocks.attach).toHaveBeenCalledTimes(2)
+    expect(sendMessage.mock.calls.map(([value]) => value.type).filter(type => type !== 'WARM_PICKER')).toEqual([
+      'GET_JOB', 'BEGIN_TRANSFER', 'VERIFY_HANDOFF', 'ATTACH_RESULT',
+      'BEGIN_TRANSFER', 'VERIFY_HANDOFF', 'ATTACH_RESULT',
+    ])
   })
 })

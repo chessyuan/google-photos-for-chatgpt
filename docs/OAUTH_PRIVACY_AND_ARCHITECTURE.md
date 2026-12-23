@@ -6,7 +6,7 @@
 
 The worker restricts local and session storage, removes old disk credentials and checks the notice version. Without consent, toolbar status and content-script warm-up cannot ask Google about an account. The first deliberate action opens an extension-owned review window. Closing it is a decline. After acceptance, an empty Picker session can be prepared in advance. The user opens the Picker in a captured web app or a dedicated Chrome window. The API lists only the items in that session.
 
-The second review is per batch. A decision in a trusted top-level extension window is bound to the job, tab and originating document. A stale review cannot authorize a later job. The content script checks for route changes and verifies permission again before handing browser File objects to the existing upload control. The page may upload immediately. The extension never clicks Send. A user assertion cannot verify the recipient’s training, human-access or retention practices. Review the [release restrictions](../release/compliance/POLICY.md).
+Choosing Done in the Google Photos Picker triggers automatic attachment. The worker checks a per-job hash of the chat path and temporary chat setting against the original tab and issues a single-use download permit to the requesting top-level document. The content script checks for route changes and verifies permission again before passing File objects to the upload control. The page may upload immediately. YuanPick never clicks Send and cannot verify the recipient’s training, human-access or retention practices. Review the [release restrictions](../release/compliance/POLICY.md).
 
 ## Two account paths
 

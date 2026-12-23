@@ -16,11 +16,11 @@ img{width:40px;height:40px}.cta{display:inline-block;font-weight:600;background:
 :focus-visible{outline:3px solid var(--brand);outline-offset:4px}`
 const home = [`# YuanPick
 
-Choose photos and videos in Google Photos and attach them to a ChatGPT draft. No intermediate download folder. You decide when each batch is handed over.
+Choose photos and videos in Google Photos and attach them to a ChatGPT draft. No intermediate download folder. Choose Done in Google Photos to add the selection directly to the draft.
 
 ## How it works
 
-Install the open-source Chrome extension. Open a private chat and click the YuanPick icon by the message box. Read the disclosure, connect your Google account and pick the files you want. Review the destination before attaching. Check the draft yourself before sending.
+Install the open-source Chrome extension. Open a private chat and click the YuanPick icon by the message box. Read the disclosure, connect your Google account and pick the files you want. Check the destination before choosing Done. Check the draft yourself before sending.
 
 ## Before you share
 
@@ -29,11 +29,11 @@ Only selected items are read. YuanPick processes files in browser memory. A loca
 [Source and installation](${repo}) · [Get support](support/) · [Terms](terms/)`,
 `# YuanPick
 
-在 Google 相册中选取照片和视频，确认后直接添加到 ChatGPT 草稿。无需先下载到文件夹，每一批都由你决定是否交给 ChatGPT。
+在 Google 相册中选取照片和视频，点“完成”即可直接添加到 ChatGPT 草稿，无需先下载到文件夹。
 
 ## 使用说明
 
-安装开源 Chrome 扩展。在私密对话输入框旁点击 YuanPick 图标，阅读告知并连接 Google 账号。在选择器中勾选文件，核对接收对话后确认添加，自行检查草稿再发送。
+安装开源 Chrome 扩展。在私密对话输入框旁点击 YuanPick 图标，阅读告知并连接 Google 账号。核对接收对话后，在选择器中勾选文件并点“完成”。自行检查草稿再发送。
 
 ## 分享之前
 
@@ -48,7 +48,7 @@ Use a desktop Chrome profile and the same Google account in the Picker. After re
 
 ## No attachment appeared
 
-Before confirming, check that the chat excludes training. After confirming, look at the draft before retrying to avoid duplicates. A handoff is not proof of upload. Try one small PNG or JPEG. Limits are 20 MiB per image, 100 MiB per video and 200 MiB per batch. ChatGPT may reject additional formats, including video. Save drafts before refreshing any page.
+Before choosing Done, check that the chat excludes training. Look at the draft before retrying to avoid duplicates. A handoff is not proof of upload. Try one small PNG or JPEG. Limits are 20 MiB per image, 100 MiB per video and 200 MiB per batch. ChatGPT may reject additional formats, including video. Save drafts before refreshing any page.
 
 ## Stop access or remove data
 
@@ -61,7 +61,7 @@ Use Disconnect in YuanPick, then review [Google connections](https://myaccount.g
 
 ## 附件没有出现
 
-确认前请核实该对话排除训练。确认后先检查草稿，避免重复添加。交付不代表上传成功。可以尝试单张较小的 PNG 或 JPEG。图片每张最多 20 MiB，视频每个最多 100 MiB，每批最多 200 MiB。ChatGPT 可能拒绝部分格式，包括视频。刷新页面前请保存草稿。
+点“完成”前请核实该对话排除训练。重试前请检查草稿，避免重复添加。交付不代表上传成功。可以尝试单张较小的 PNG 或 JPEG。图片每张最多 20 MiB，视频每个最多 100 MiB，每批最多 200 MiB。ChatGPT 可能拒绝部分格式，包括视频。刷新页面前请保存草稿。
 
 ## 停止访问或删除
 

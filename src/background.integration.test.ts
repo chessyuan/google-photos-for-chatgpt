@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DownloadPortMessage, PickerJob, PickedMediaItem, RuntimeRequest, RuntimeResponse, StandbyPickerSession } from './shared/types'
 import { AUTH_RENEWAL_ALARM, JOB_STORAGE_KEY, STANDBY_SESSION_STORAGE_KEY } from './shared/constants'
@@ -53,6 +54,13 @@ describe('background lifecycle integration', () => {
     vi.resetModules()
     vi.clearAllMocks()
     vi.useFakeTimers()
+    // Keep real SHA-256 results on the fake clock. The Node Web Crypto
+    // thread pool otherwise runs after the simulated click deadline.
+    vi.stubGlobal('crypto', {
+      randomUUID,
+      subtle: { digest: async (algorithm: string, bytes: Uint8Array) =>
+        Uint8Array.from(createHash(algorithm).update(bytes).digest()).buffer },
+    })
     const { PickerApi } = await import('./background/picker-api')
     for (const method of ['getSession', 'createSession', 'listAllMediaItems', 'deleteSession'] as const) {
       api[method].mockReset()
@@ -95,7 +103,7 @@ describe('background lifecycle integration', () => {
       runtime: { onMessage: runtimeMessage, onConnect: connect, onInstalled: event(), onStartup: event(), sendMessage, getURL: (path: string) => 'chrome-extension://test/' + path },
       storage: { local: {
         setAccessLevel: vi.fn(), remove: vi.fn(),
-        get: vi.fn(async (key: string) => ({ [key]: key === 'yuanpickNotice' ? '2026-12-23.1' : undefined })),
+        get: vi.fn(async (key: string) => ({ [key]: key === 'yuanpickNotice' ? '2026-12-23.2' : undefined })),
       }, session: {
         setAccessLevel: vi.fn(),
         get: vi.fn(async (key: string) => ({ [key]: stored[key] })),
@@ -126,7 +134,7 @@ describe('background lifecycle integration', () => {
     })
   }
 
-  it('rejects downloads before approval, including attempts to borrow another tab’s permit', async () => {
+  it('allows a ready selection without a popup and rejects unauthorized ports and other tabs', async () => {
     await start(job('ready'))
     const denied = async (id: number, documentId: string) => {
       const messages = event<(message: DownloadPortMessage) => void>()
@@ -141,12 +149,27 @@ describe('background lifecycle integration', () => {
       expect(sent).toEqual([expect.objectContaining({ type: 'STREAM_ERROR' })])
     }
     await denied(1, 'doc')
-    const spy = vi.spyOn(await import('./background/privacy'), 'requestReview').mockResolvedValueOnce(true)
-    await expect(request({ type: 'REVIEW_TRANSFER', jobId: 'job' })).resolves.toMatchObject({ approved: true })
-    expect(spy).toHaveBeenCalledWith(1)
+    await expect(request({ type: 'BEGIN_TRANSFER', jobId: 'job' })).resolves.toMatchObject({ approved: true })
+    expect(chrome.windows.create).not.toHaveBeenCalled()
     await denied(2, 'doc')
     await denied(1, 'replacement')
     await expect(request({ type: 'VERIFY_HANDOFF', jobId: 'job' })).resolves.toMatchObject({ approved: false })
+  })
+
+  it('never downloads from an unfinished or empty Picker session', async () => {
+    const store = await start(job('picking'))
+    await expect(request({ type: 'BEGIN_TRANSFER', jobId: 'job' })).resolves.toMatchObject({ approved: false })
+    await store.putJob({ ...job('ready'), mediaItems: [] })
+    await expect(request({ type: 'BEGIN_TRANSFER', jobId: 'job' })).resolves.toMatchObject({ approved: false })
+    expect(chrome.windows.create).not.toHaveBeenCalled()
+  })
+
+  it('cancels the selection if the tab switched conversations while the Picker was open', async () => {
+    const store = await start({ ...job('ready'), targetRouteHash: 'previous-route' })
+    await expect(request({ type: 'BEGIN_TRANSFER', jobId: 'job' })).resolves.toMatchObject({ ok: false })
+    expect((await store.getJob('job'))?.status).toBe('cancelled')
+    expect((await store.getJob('job'))?.targetRouteHash).toBeUndefined()
+    expect(chrome.windows.create).not.toHaveBeenCalled()
   })
 
   it('checks account reuse only from settings, with two silent lookups and cleanup of the empty session', async () => {
@@ -286,8 +309,7 @@ describe('background lifecycle integration', () => {
         }
       },
     } as unknown as chrome.runtime.Port
-    vi.spyOn(await import('./background/privacy'), 'requestReview').mockResolvedValueOnce(true)
-    await expect(request({ type: 'REVIEW_TRANSFER', jobId: 'job' })).resolves.toMatchObject({ approved: true })
+    await expect(request({ type: 'BEGIN_TRANSFER', jobId: 'job' })).resolves.toMatchObject({ approved: true })
     connect.listeners[0]!(port)
     messages.listeners[0]!({ type: 'START_DOWNLOAD' })
     await vi.advanceTimersByTimeAsync(0)
@@ -297,6 +319,8 @@ describe('background lifecycle integration', () => {
     expect((await store.getJob('job'))?.sessionId).toBe('session')
     expect(api.deleteSession).not.toHaveBeenCalled()
     await expect(request({ type: 'VERIFY_HANDOFF', jobId: 'job' })).resolves.toMatchObject({ approved: true })
+    await expect(request({ type: 'VERIFY_HANDOFF', jobId: 'job' })).resolves.toMatchObject({ approved: false })
+    expect(chrome.windows.create).not.toHaveBeenCalled()
     await request({ type: 'ATTACH_RESULT', jobId: 'job', result: {
       method: 'file-input', attempted: 1, verified: true, detail: 'attached',
     } })

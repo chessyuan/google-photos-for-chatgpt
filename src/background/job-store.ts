@@ -35,7 +35,9 @@ function isTerminal(job: PickerJob): boolean {
 }
 
 function releaseFinishedMedia(job: PickerJob): void {
-  if (isTerminal(job) && job.mediaItems) {
+  if (!isTerminal(job)) return
+  delete job.targetRouteHash
+  if (job.mediaItems) {
     job.selectedCount = job.mediaItems.length
     delete job.mediaItems
   }

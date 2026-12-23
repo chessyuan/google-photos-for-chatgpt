@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 
-export async function reviewPage(context, query = '#transfer') {
+export async function reviewPage(context, query = '#notice') {
   const until = Date.now() + 15000
   while (Date.now() < until) {
     const page = context.pages().find(tab => tab.url().includes('/review.html?key='))
@@ -11,11 +11,15 @@ export async function reviewPage(context, query = '#transfer') {
   throw new Error('The isolated YuanPick review did not appear.')
 }
 
-export async function approveFixture(context) {
-  const page = await reviewPage(context)
-  assert.equal(await page.locator('#allow').isDisabled(), true)
-  await page.locator('#protected').check()
-  const closed = page.waitForEvent('close', { timeout: 4000 })
-  await page.locator('#allow').click()
-  await closed
+// Observe only. No test helper may approve an attachment on behalf of the user.
+export function watchForExtraNotice(context) {
+  let count = 0
+  context.on('page', page => {
+    const inspect = () => {
+      if (page.url().includes('/review.html?key=')) count++
+    }
+    inspect()
+    page.on('framenavigated', inspect)
+  })
+  return () => assert.equal(count, 0, 'Picker Done must attach without a second extension window')
 }
