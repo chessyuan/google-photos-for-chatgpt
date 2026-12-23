@@ -1,4 +1,3 @@
-import { mark } from '../shared/mark'
 import {
   editorSelector,
   findComposerRoot,
@@ -27,14 +26,21 @@ const defaultToastDurationMilliseconds = 2600
 
 function createPhotosIcon(): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 64 64')
-  svg.setAttribute('width', '21')
-  svg.setAttribute('height', '21')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('width', '18')
+  svg.setAttribute('height', '18')
   svg.setAttribute('aria-hidden', 'true')
   svg.style.display = 'block'
-  svg.style.flex = '0 0 21px'
+  svg.style.flex = '0 0 18px'
+  svg.style.width = svg.style.height = '18px'
 
-  for (const [fill, pathData] of mark) {
+  const paths = [
+    ['#4285f4', 'M12 2a5 5 0 0 0-5 5v5h5a5 5 0 0 0 0-10Z'],
+    ['#ea4335', 'M22 12a5 5 0 0 0-5-5h-5v5a5 5 0 0 0 10 0Z'],
+    ['#fbbc04', 'M12 22a5 5 0 0 0 5-5v-5h-5a5 5 0 0 0 0 10Z'],
+    ['#34a853', 'M2 12a5 5 0 0 0 5 5h5v-5a5 5 0 0 0-10 0Z'],
+  ] as const
+  for (const [fill, pathData] of paths) {
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
     path.setAttribute('fill', fill)
     path.setAttribute('d', pathData)
@@ -70,7 +76,11 @@ export function createQuickUi(onSelect: () => void, onIntent?: () => void): Quic
   button.type = 'button'
   button.setAttribute('aria-label', message('selectFromGooglePhotos'))
   button.title = 'YuanPick · ' + message('selectFromGooglePhotos')
-  button.append(createPhotosIcon())
+  const icon = createPhotosIcon()
+  // Keep the text behind the shortcut legible without shrinking the hit area.
+  const updateIcon = () => { icon.style.opacity = button.matches(':hover, :focus-visible') ? '1' : '0.55' }
+  updateIcon()
+  button.append(icon)
   Object.assign(button.style, {
     appearance: 'none',
     boxSizing: 'border-box',
@@ -82,7 +92,7 @@ export function createQuickUi(onSelect: () => void, onIntent?: () => void): Quic
     maxWidth: '32px',
     border: '0',
     borderRadius: '50%',
-    padding: '5px',
+    padding: '7px',
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -92,10 +102,14 @@ export function createQuickUi(onSelect: () => void, onIntent?: () => void): Quic
     cursor: 'pointer',
     pointerEvents: 'auto',
   })
+  button.addEventListener('focus', updateIcon)
+  button.addEventListener('blur', updateIcon)
   button.addEventListener('mouseenter', () => {
+    updateIcon()
     if (!button.disabled) button.style.background = 'rgb(127 127 127 / 0.14)'
   })
   button.addEventListener('mouseleave', () => {
+    updateIcon()
     button.style.background = 'transparent'
   })
   button.addEventListener('click', event => { if (event.isTrusted) onSelect() })

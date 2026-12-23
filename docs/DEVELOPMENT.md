@@ -27,7 +27,7 @@ From a checkout with the v1.3.7 tag, prepare the old fixture and extract the new
 ```powershell
 git archive --format=zip --output=.cache/baseline137.zip v1.3.7 dist
 Expand-Archive -LiteralPath .cache/baseline137.zip -DestinationPath .cache/previous
-Expand-Archive -LiteralPath release/github-release/YuanPick-1.4.0-github.zip -DestinationPath .cache/current-zip
+Expand-Archive -LiteralPath release/github-release/YuanPick-1.4.1-github.zip -DestinationPath .cache/current-zip
 $env:GPFC_EXTENSION_PATH = (Resolve-Path .cache/current-zip).Path
 npm run test:site
 npm run test:store-binding

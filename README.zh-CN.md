@@ -1,12 +1,12 @@
 # YuanPick
 
-[English](README.md) · [隐私政策](PRIVACY.zh-CN.md) · [使用条款](TERMS.zh-CN.md) · [下载 v1.4.0 安装包](https://github.com/chessyuan/google-photos-for-chatgpt/releases/download/v1.4.0/YuanPick-1.4.0-github.zip)
+[English](README.md) · [隐私政策](PRIVACY.zh-CN.md) · [使用条款](TERMS.zh-CN.md) · [下载 v1.4.1 安装包](https://github.com/chessyuan/google-photos-for-chatgpt/releases/download/v1.4.1/YuanPick-1.4.1-github.zip)
 
 在 ChatGPT 输入框旁点一下 YuanPick，从 Google 相册选择照片或已就绪的视频。逐批确认后，扩展把文件添加到当前草稿。你可以检查附件，自行决定是否发送。
 
 原名 **Google Photos for ChatGPT**。[仓库地址](https://github.com/chessyuan/google-photos-for-chatgpt)、[历史版本](https://github.com/chessyuan/google-photos-for-chatgpt/releases)和解压版扩展 ID 均保留。项目按 [MIT 许可](LICENSE)独立开源。Google Photos 是 Google LLC 的商标，OpenAI 和 ChatGPT 是 OpenAI 的商标。本项目与上述厂商没有隶属或背书关系。
 
-**1.4.0 通过 GitHub 发布。** 这是 Chrome 解压安装版，未上架 Chrome 网上应用店，未新增 Google OAuth 正式验证。Google 登录仍可能限于已获准账号。连接前请阅读[分享限制](release/compliance/POLICY.md)。
+**1.4.1 通过 GitHub 发布。** 这是 Chrome 解压安装版，未上架 Chrome 网上应用店，未新增 Google OAuth 正式验证。Google 登录仍可能限于已获准账号。连接前请阅读[分享限制](release/compliance/POLICY.md)。
 
 ## 安装与使用
 
@@ -24,4 +24,4 @@ Chrome 账号使用 Picker 单一授权范围。网页选择其他账号时另�
 
 ## 升级与支持
 
-保留原解压目录的路径，用新包完整替换目录内容，再在扩展管理页重新加载。升级会清理旧磁盘令牌，下一次使用需重新阅读告知。[发布说明](https://github.com/chessyuan/google-photos-for-chatgpt/releases/tag/v1.4.0) · [开发与测试](docs/DEVELOPMENT.md) · [授权架构](docs/OAUTH_PRIVACY_AND_ARCHITECTURE.zh-CN.md) · [常见问题](troubleshooting.md) · [安全报告](SECURITY.zh-CN.md) · [提交脱敏问题](https://github.com/chessyuan/google-photos-for-chatgpt/issues)
+保留原解压目录的路径，用新包完整替换目录内容，再在扩展管理页重新加载。升级会清理旧磁盘令牌，下一次使用需重新阅读告知。[发布说明](https://github.com/chessyuan/google-photos-for-chatgpt/releases/tag/v1.4.1) · [开发与测试](docs/DEVELOPMENT.md) · [授权架构](docs/OAUTH_PRIVACY_AND_ARCHITECTURE.zh-CN.md) · [常见问题](troubleshooting.md) · [安全报告](SECURITY.zh-CN.md) · [提交脱敏问题](https://github.com/chessyuan/google-photos-for-chatgpt/issues)

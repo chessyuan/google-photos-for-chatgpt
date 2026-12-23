@@ -1,5 +1,10 @@
 # Changelog / 更新日志
 
+## 1.4.1 · 2026-12-23
+
+- Restored the small 18 px pinwheel above the ChatGPT composer. It fades when idle and retains the same 32 px click target. The toolbar icon and account settings are unchanged.
+- 聊天输入框上方恢复为 18 像素的小风车。平时半透明，移入鼠标或键盘聚焦时恢复原色。点击范围、工具栏图标和账号设置不变。
+
 ## 1.4.0 · YuanPick · 2026-12-23 · GitHub release / GitHub 发布版
 
 - Renamed the extension and supplied independent artwork, English and Chinese UI, light and dark layouts. The repository and unpacked ID remain unchanged.

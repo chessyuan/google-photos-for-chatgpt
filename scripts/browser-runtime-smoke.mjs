@@ -84,7 +84,7 @@ try {
       version: chrome.runtime.getManifest().version,
       state: Object.keys(await chrome.storage.local.get(['gpfcGoogleWebOAuth', 'yuanpickNotice'])),
     }))
-    assert.deepEqual(verified, { version: '1.4.0', state: [] })
+    assert.deepEqual(verified, { version: '1.4.1', state: [] })
     console.log('Upgrade from the v1.3.7 tag removed the legacy bearer record before consent')
   }
   const worker = context.serviceWorkers().find((candidate) => candidate.url().startsWith('chrome-extension://' + id + '/'))

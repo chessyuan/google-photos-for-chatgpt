@@ -48,6 +48,14 @@ describe('ChatGPT quick UI', () => {
     expect(host?.style.position).toBe('fixed')
     expect(button?.textContent).toBe('')
     expect(button?.querySelector('svg')).not.toBeNull()
+    const icon = button?.querySelector('svg')
+    expect(icon?.getAttribute('viewBox')).toBe('0 0 24 24')
+    expect(icon?.style.width).toBe('18px')
+    expect(icon?.style.height).toBe('18px')
+    expect(icon?.style.opacity).toBe('0.55')
+    expect([...icon!.querySelectorAll('path')].map(path => path.getAttribute('fill'))).toEqual([
+      '#4285f4', '#ea4335', '#fbbc04', '#34a853',
+    ])
     expect(button?.style.height).toBe('32px')
     expect(button?.style.width).toBe('32px')
     expect(button?.style.border).toBe('0px')

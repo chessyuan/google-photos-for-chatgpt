@@ -1,12 +1,12 @@
 # YuanPick
 
-[简体中文](README.zh-CN.md) · [Privacy](PRIVACY.md) · [Terms](TERMS.md) · [Download v1.4.0](https://github.com/chessyuan/google-photos-for-chatgpt/releases/download/v1.4.0/YuanPick-1.4.0-github.zip)
+[简体中文](README.zh-CN.md) · [Privacy](PRIVACY.md) · [Terms](TERMS.md) · [Download v1.4.1](https://github.com/chessyuan/google-photos-for-chatgpt/releases/download/v1.4.1/YuanPick-1.4.1-github.zip)
 
 Pick photos and ready-to-download videos in Google Photos and attach them to your current ChatGPT draft. One small button beside the composer opens Google’s Picker. Review the selected batch before YuanPick hands it to the page. You decide when to send.
 
 YuanPick was previously called **Google Photos for ChatGPT**. The [repository](https://github.com/chessyuan/google-photos-for-chatgpt), [release history](https://github.com/chessyuan/google-photos-for-chatgpt/releases) and unpacked extension ID are unchanged. YuanPick is independent software under the [MIT license](LICENSE). Google Photos is a trademark of Google LLC. OpenAI and ChatGPT are trademarks of OpenAI. No affiliation or endorsement.
 
-**GitHub release 1.4.0.** This is an unpacked Chrome extension. There is no Chrome Web Store listing or new Google OAuth verification. Google may limit sign-in to approved accounts. Read the [sharing restrictions](release/compliance/POLICY.md) before connecting.
+**GitHub release 1.4.1.** This is an unpacked Chrome extension. There is no Chrome Web Store listing or new Google OAuth verification. Google may limit sign-in to approved accounts. Read the [sharing restrictions](release/compliance/POLICY.md) before connecting.
 
 ## Install or update
 
@@ -26,4 +26,4 @@ The picker-only scope is `https://www.googleapis.com/auth/photospicker.mediaitem
 
 [Build and test](docs/DEVELOPMENT.md) · [OAuth design](docs/OAUTH_PRIVACY_AND_ARCHITECTURE.md) · [Troubleshooting](troubleshooting.md) · [Security](SECURITY.md) · [Report a sanitized issue](https://github.com/chessyuan/google-photos-for-chatgpt/issues)
 
-For an upgrade, keep the original unpacked folder path, replace its contents with a clean extract, then reload the extension. The next use asks for the new notice and removes legacy disk tokens. See the [release notes](https://github.com/chessyuan/google-photos-for-chatgpt/releases/tag/v1.4.0).
+For an upgrade, keep the original unpacked folder path, replace its contents with a clean extract, then reload the extension. The next use asks for the new notice and removes legacy disk tokens. See the [release notes](https://github.com/chessyuan/google-photos-for-chatgpt/releases/tag/v1.4.1).

@@ -1,6 +1,6 @@
 {
   "name": "google-photos-for-chatgpt",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "type": "module",
   "description": "YuanPick — select media from Google Photos and attach it to a ChatGPT draft after review.",

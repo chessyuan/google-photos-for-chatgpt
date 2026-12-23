@@ -50,8 +50,8 @@ try {
   assert.equal(manifest.key,undefined)
   assert.equal(manifest.oauth2.client_id,native)
   assert.deepEqual(manifest.oauth2.scopes,[scope])
-  assert.equal(manifest.version_name,'1.4.0')
-  assert.equal(manifest.version,'1.4.0.1')
+  assert.equal(manifest.version_name,'1.4.1')
+  assert.equal(manifest.version,'1.4.1.1')
   report.matchedLocalBuild = true
   await worker.evaluate(({client,scope,id})=>{
     const state = globalThis.trial = {count:0, subjects:0, revokes:0, states:[], picker:0, invalid:0}

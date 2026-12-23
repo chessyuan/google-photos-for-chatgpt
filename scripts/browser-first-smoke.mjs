@@ -39,7 +39,7 @@ try {
   const manifest = await page.evaluate(() => chrome.runtime.getManifest())
   assert.ok(!manifest.oauth2 && !manifest.key)
   assert.equal(manifest.name,'YuanPick')
-  assert.equal(manifest.version,'1.4.0')
+  assert.equal(manifest.version,'1.4.1')
   await page.locator('#connect').click()
   await page.locator('#status.error').waitFor()
   assert.equal(await page.locator('#status').textContent(),await page.evaluate(()=>chrome.i18n.getMessage('developmentBuildNotConfigured')))
