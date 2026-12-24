@@ -66,7 +66,7 @@ function renderAuthState(state: GoogleAuthState): void {
   browserAuthorizationSupported = state.reason !== 'unsupported'
   connectionDot.className = 'connection-dot ' + state.status
   reconnect.hidden = !state.authorized && !state.hasSavedConnection
-  disconnect.hidden = reconnect.hidden && !state.noticeAccepted
+  disconnect.hidden = reconnect.hidden
   reconnect.textContent = message(
     state.canChooseProvider || state.accountSelection === 'google-chooser'
       ? 'chooseAnotherAccount'

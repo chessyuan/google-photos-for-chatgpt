@@ -183,13 +183,13 @@
     "message": "$1 media file(s) added to ChatGPT."
   },
   "photosHandedOff": {
-    "message": "$1 media file(s) handed to ChatGPT. Check the attachment area."
+    "message": "Passed $1 media file(s) to ChatGPT."
   },
   "extensionUpdatedReload": {
     "message": "The extension was updated. Save any unsent draft, then refresh this ChatGPT page and try again."
   },
   "videoDownloadPermissionMissing": {
-    "message": "Video download permission is not active. Reload the extension and accept its video host permission if Chrome asks. (VIDEO_PERMISSION_MISSING)"
+    "message": "Video access is unavailable. Reload the extension and check Chrome site permissions. (VIDEO_PERMISSION_MISSING)"
   },
   "videoDownloadNetworkFailed": {
     "message": "Google video download failed. Check that your network can reach googlevideo.com and try again. (VIDEO_NETWORK_ERROR)"
@@ -198,40 +198,10 @@
     "message": "$1 compatibility warning(s) are available in the extension popup."
   },
   "beforeConnect": {
-    "message": "Review how sharing works before connecting your Google account."
+    "message": "Select files from Google Photos to add to your ChatGPT draft."
   },
-  "noticeTitle": {
-    "message": "Before you connect"
-  },
-  "noticeScope": {
-    "message": "Google Photos Picker lets YuanPick read only photos and videos you choose, including names and metadata. The developer cannot browse your library."
-  },
-  "noticeAccount": {
-    "message": "To reconnect the same account, YuanPick checks your Google account ID (OpenID for web sign-in) and can show your Chrome profile email. It saves the ID and your choice on this device."
-  },
-  "noticeTransfer": {
-    "message": "Choosing Done in Google Photos adds files directly to your ChatGPT draft via browser memory. Uploads may start before you send. Personal chats may be used for training. Use a private chat that excludes training and avoid feedback."
-  },
-  "noticeControl": {
-    "message": "No developer collection server. Google and OpenAI process data under their own privacy policies. Disconnect anytime in YuanPick."
-  },
-  "noticeAccept": {
-    "message": "Agree and continue"
-  },
-  "cancel": {
-    "message": "Cancel"
-  },
-  "noticeDeclined": {
-    "message": "Cancelled. No new access was requested."
-  },
-  "reviewExpired": {
+  "requestExpired": {
     "message": "This request is no longer active. Return to the original tab and try again."
-  },
-  "reviewPending": {
-    "message": "Read the privacy notice in the YuanPick window."
-  },
-  "reviewHelp": {
-    "message": "Check data controls"
   },
   "privacyHelp": {
     "message": "Disconnecting clears local access. To remove a grant or files already shared, use the controls below."

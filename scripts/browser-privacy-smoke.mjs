@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
-import { reviewPage, watchForExtraNotice } from './review-fixture.mjs'
+import { watchForExtraNotice } from './review-fixture.mjs'
 
 const zh = process.argv.includes('--zh')
 const lang = zh ? 'zh-CN' : 'en'
@@ -47,13 +47,17 @@ try {
   const cdp = await context.browser().newBrowserCDPSession()
   const { id } = await cdp.send('Extensions.loadUnpacked', { path: resolve(process.env.GPFC_EXTENSION_PATH || 'dist') })
   const root = 'chrome-extension://' + id + '/'
+  const assertNoExtraNotice = watchForExtraNotice(context)
   const setup = await context.newPage()
   await setup.goto(root + 'picker-finished.html')
-  await setup.evaluate(async () => {
+  await setup.evaluate(async fresh => {
+    await chrome.runtime.sendMessage({ type: 'GET_CONFIG' })
     await chrome.storage.local.clear()
     await chrome.storage.session.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.1', gpfcGoogleWebOAuth: { token: 'synthetic-legacy', loginHint: 'old' } })
-  })
+    if (!fresh) {
+      await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2', gpfcGoogleWebOAuth: { token: 'synthetic-legacy', loginHint: 'old' } })
+    }
+  }, zh)
   const restart = context.waitForEvent('serviceworker', { predicate: w => w.url() === root + 'background.js' })
   await setup.evaluate(() => chrome.runtime.reload()).catch(() => undefined)
   const worker = await restart
@@ -62,6 +66,7 @@ try {
     chrome.identity.getProfileUserInfo = async () => { stats.profile++; return { id: 'simulated-account', email: 'demo@example.test' } }
     chrome.identity.getAuthToken = async ({ interactive }) => {
       stats.native++
+      if (interactive && stats.decline) throw Error('The user did not approve access.')
       if (!interactive && !stats.granted) throw Error('OAuth2 not granted or revoked.')
       stats.granted = true
       return { token: 'synthetic-grant', grantedScopes: ['https://www.googleapis.com/auth/photospicker.mediaitems.readonly'] }
@@ -101,7 +106,9 @@ try {
   await options.goto(root + 'options.html')
   await options.locator('.connection-dot.disconnected').waitFor()
   assert.equal(await options.evaluate(async () => Boolean((await chrome.storage.local.get('gpfcGoogleWebOAuth')).gpfcGoogleWebOAuth)), false)
-  console.log('Legacy token removed before first use')
+  assert.deepEqual(await options.evaluate(async () => Object.keys(await chrome.storage.local.get(null))), [])
+  assert.equal(await options.locator('#notice, #allow, #protected, #transfer, input[type=checkbox], dialog').count(), 0)
+  console.log(zh ? 'Fresh installation without approval state' : 'Legacy token and old approval flag removed')
   const chat = await context.newPage()
   await chat.goto('https://chatgpt.com/')
   const other = await context.newPage()
@@ -115,32 +122,21 @@ try {
     await chrome.runtime.sendMessage({ type: 'WARM_PICKER' })
     await chrome.alarms.create('gpfcGoogleAuthorizationRenewal', { when: Date.now() + 50 })
   })
+  await button.evaluate(el => el.click())
   await delay(250)
-  await button.click()
-  const notice = await reviewPage(context, '#notice')
-  await capture(notice, '01-privacy', 'light')
-  await capture(notice, '02-privacy-dark', 'dark')
-  assert.equal(await notice.locator('#protected, #transfer').count(), 0)
-  assert.match(await notice.locator('#notice').innerText(), zh ? /点“完成”/ : /Choosing Done/)
+  await capture(options, '01-settings', 'light')
+  await capture(options, '02-settings-dark', 'dark')
   const policyOpened = context.waitForEvent('page')
-  await notice.locator('nav a').first().click()
+  await options.locator('a[data-i18n="privacyPolicy"]').click()
   const policy = await policyOpened
   await policy.locator('article#zh').waitFor()
-  assert.ok(policy.url().startsWith(root + 'privacy/index.html'))
+  assert.equal(policy.url(), root + 'privacy/index.html' + (zh ? '#zh' : ''))
   assert.match(await policy.locator('article#en').innerText(), /Limited Use/)
   await policy.close()
-  await notice.locator('#cancel').click()
-  await options.bringToFront()
-  await options.locator('#connect').click()
-  const closed = await reviewPage(context, '#notice')
-  await closed.close()
-  await options.locator('#status.error').waitFor()
   assert.deepEqual(await snapshot(), { profile: 0, native: 0, web: 0, requests: 0, bytes: 0, deletes: 0, picked: [], next: 0 })
-  console.log('Cold startup, obsolete notice, idle alarm, hover, two tabs, settings, cancel and window close caused zero account or API calls')
+  assertNoExtraNotice()
+  console.log('Startup, idle alarm, hover, synthetic click, two tabs and settings caused zero account or API calls.')
   await chat.bringToFront()
-  await button.click()
-  const consent = await reviewPage(context, '#notice')
-  const assertNoExtraNotice = watchForExtraNotice(context)
   async function openPicker(trigger) {
     const next = context.waitForEvent('page')
     await trigger.click()
@@ -154,7 +150,12 @@ try {
     await worker.evaluate(selection => { globalThis.stats.picked.push(selection) }, selection)
     await closed
   }
-  const firstPicker = await openPicker(consent.locator('#allow'))
+  const firstPicker = await openPicker(button)
+  assertNoExtraNotice()
+  assert.equal((await snapshot()).web, 0)
+  assert.ok((await snapshot()).native > 0)
+  assert.deepEqual(await options.evaluate(async () => Object.keys(await chrome.storage.local.get('yuanpickNotice'))), [])
+  console.log('First trusted click opened the Picker directly without an extension prompt.')
   assert.equal((await snapshot()).bytes, 0)
   const cancelled = await options.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ url: 'https://chatgpt.com/*' }).then(tabs => tabs.filter(t => t.active))
@@ -214,6 +215,35 @@ try {
   })
   assert.deepEqual(after, { local: ['gpfcGoogleAuthDisconnected'], session: [] })
   assert.equal((await snapshot()).revoked, true)
+  // Refusing the provider's own grant must still stop all Picker activity.
+  await worker.evaluate(() => { globalThis.stats.decline = true })
+  const beforeDecline = await snapshot()
+  await options.locator('#connect').click()
+  await options.locator('#status.error').waitFor()
+  assert.equal((await snapshot()).requests, beforeDecline.requests)
+  assert.equal((await snapshot()).bytes, beforeDecline.bytes)
+  assert.equal((await snapshot()).web, 0)
+  assertNoExtraNotice()
+  await worker.evaluate(() => { globalThis.stats.decline = false })
+  await options.locator('#connect').click()
+  await options.locator('.connection-dot.connected').waitFor()
+  assertNoExtraNotice()
+  await options.locator('#disconnect').click()
+  await options.locator('.connection-dot.disconnected').waitFor()
+  await chat.bringToFront()
+  await finish(await openPicker(button))
+  await chat.getByText('clip.mp4', { exact: true }).nth(1).waitFor()
+  assert.equal((await snapshot()).bytes, 6)
+  assert.equal(await chat.locator('textarea').inputValue(), 'private draft')
+  assertNoExtraNotice()
+  await options.reload()
+  await options.locator('.connection-dot.connected').waitFor()
+  await options.locator('#disconnect').click()
+  await options.locator('.connection-dot.disconnected').waitFor()
+  assert.deepEqual(await options.evaluate(async () => Object.keys(await chrome.storage.local.get(null))), ['gpfcGoogleAuthDisconnected'])
+  assert.deepEqual(await options.evaluate(async () => Object.keys(await chrome.storage.session.get(null))), [])
+  assertNoExtraNotice()
   assert.deepEqual(errors, [])
+  console.log('Provider refusal stopped the operation. Settings and composer reconnect worked without extra clicks.')
   console.log('Verified simulated native revoke, empty job/session/notice storage and screenshots for ' + lang)
 } finally { await context.close() }

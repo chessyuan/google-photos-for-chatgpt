@@ -30,7 +30,6 @@ try {
   await setup.evaluate(async () => {
     await chrome.runtime.sendMessage({ type: 'GET_CONFIG' })
     await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
     await chrome.storage.session.clear()
     await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'fixture' } })
   })

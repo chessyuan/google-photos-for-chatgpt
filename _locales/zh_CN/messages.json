@@ -57,7 +57,7 @@
     "message": "检查授权复用"
   },
   "unboundWebReuse": {
-    "message": "已选 Google 账号 · 当前授权可用。到期续期所需的账号标识仍待确认。"
+    "message": "已选 Google 账号 · 当前授权可用，尚无可用于续期的账号标识。"
   },
   "checkingAuthReuse": {
     "message": "正在向 Google 相册检查静默授权…"
@@ -87,7 +87,7 @@
     "message": "请连接 Google 账号以使用 Google 相册。"
   },
   "authorizationUnavailable": {
-    "message": "暂时无法联系 Google 确认授权。请检查网络后重试。"
+    "message": "暂时无法连接 Google 授权服务，请检查网络后重试。"
   },
   "accountChangeInProgress": {
     "message": "正在更改 Google 账号连接，完成后即可再次选图。"
@@ -183,13 +183,13 @@
     "message": "已向 ChatGPT 添加 $1 个媒体文件。"
   },
   "photosHandedOff": {
-    "message": "已向 ChatGPT 交付 $1 个媒体文件，请确认附件区。"
+    "message": "已向 ChatGPT 交付 $1 个媒体文件。"
   },
   "extensionUpdatedReload": {
     "message": "扩展已更新。请先保留未发送的文字，再刷新当前 ChatGPT 页面后重试。"
   },
   "videoDownloadPermissionMissing": {
-    "message": "视频下载权限尚未生效。请重新加载扩展；若 Chrome 提示新增视频域名权限，请确认允许。（VIDEO_PERMISSION_MISSING）"
+    "message": "视频访问权限尚未生效。请重新加载扩展并检查 Chrome 网站权限。（VIDEO_PERMISSION_MISSING）"
   },
   "videoDownloadNetworkFailed": {
     "message": "Google 视频下载连接失败，请检查当前网络能否访问 googlevideo.com 后重试。（VIDEO_NETWORK_ERROR）"
@@ -198,40 +198,10 @@
     "message": "扩展弹窗中有 $1 条兼容性提示。"
   },
   "beforeConnect": {
-    "message": "连接 Google 账号前，请先了解文件如何分享。"
+    "message": "从 Google 相册选取文件，直接添加到 ChatGPT 草稿。"
   },
-  "noticeTitle": {
-    "message": "连接前请阅读"
-  },
-  "noticeScope": {
-    "message": "YuanPick 只能通过 Google 相册选择器读取你选中的照片、视频及其文件名和元数据。开发者无法查看你的相册。"
-  },
-  "noticeAccount": {
-    "message": "为重连同一账号，扩展会核对并在本机保存 Google 账号标识和你的选择。网页登录使用 OpenID，Chrome 账号可能显示邮箱。"
-  },
-  "noticeTransfer": {
-    "message": "在 Google 相册点“完成”后，文件会经浏览器内存直接添加到 ChatGPT 草稿，发送消息前就可能开始上传。个人版内容可能用于训练，请仅在排除模型训练的私密对话中使用，并避免提交反馈。"
-  },
-  "noticeControl": {
-    "message": "开发者没有数据收集服务器。Google 与 OpenAI 各自按其隐私政策处理数据。你可以随时在 YuanPick 中断开连接。"
-  },
-  "noticeAccept": {
-    "message": "同意并继续"
-  },
-  "cancel": {
-    "message": "取消"
-  },
-  "noticeDeclined": {
-    "message": "已取消，未申请新的访问权限。"
-  },
-  "reviewExpired": {
+  "requestExpired": {
     "message": "请求已失效，请返回原标签页重试。"
-  },
-  "reviewPending": {
-    "message": "请先阅读 YuanPick 窗口中的隐私说明。"
-  },
-  "reviewHelp": {
-    "message": "查看数据控制说明"
   },
   "privacyHelp": {
     "message": "断开连接会清除本机授权。已授予的访问权限和已分享的文件可通过下方入口管理。"

@@ -8,7 +8,7 @@ Pick photos and videos in Google Photos and attach them directly to a ChatGPT dr
 
 Choose the photos you need without searching a Downloads folder. YuanPick adds one small button beside the message box on chatgpt.com in desktop Chrome.
 
-1. Click YuanPick and read the privacy notice before connecting a Google account.
+1. Click YuanPick. Google will ask you to sign in or grant Picker access if needed.
 2. Choose one or more photos or videos in the Google Photos Picker. The rest of your library stays outside the extension’s reach.
 3. Check that the chat is private and excludes model training. If unsure, cancel. Choose Done in Google Photos to attach the files directly.
 4. Inspect the attachments and your draft. You decide whether to send the message.

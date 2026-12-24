@@ -2,13 +2,12 @@ import { webcrypto } from 'node:crypto'
 import 'fake-indexeddb/auto'
 import { openBinding, sealBinding } from './account-binding'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hasConsent, initializePrivacy, NOTICE_VERSION, requireConsent, reviewClosed, reviewDecision, withdrawConsent } from './privacy'
-import { PICKER_SCOPE, WEB_OAUTH_STORAGE_KEY } from '../shared/constants'
+import { initializePrivacy } from './privacy'
+import { AUTH_DISCONNECTED_STORAGE_KEY, PICKER_SCOPE, WEB_OAUTH_STORAGE_KEY } from '../shared/constants'
 
-describe('worker disclosure boundary', () => {
+describe('worker connection startup', () => {
   let disk: Record<string, unknown>
   let memory: Record<string, unknown>
-  let url: string
   const area = (values: Record<string, unknown>) => ({
     get: vi.fn(async (key: string) => ({ [key]: values[key] })),
     set: vi.fn(async (entries: Record<string, unknown>) => { Object.assign(values, entries) }),
@@ -21,24 +20,23 @@ describe('worker disclosure boundary', () => {
     vi.stubGlobal('crypto', webcrypto)
     disk = { yuanpickNotice: 'earlier', [WEB_OAUTH_STORAGE_KEY]: { token: 'old' } }
     memory = { [WEB_OAUTH_STORAGE_KEY]: { token: 'old' }, gpfcJobs: { old: {} } }
-    url = ''
     vi.stubGlobal('chrome', {
       storage: { local: area(disk), session: area(memory) },
       alarms: { clear: vi.fn() },
-      windows: { create: vi.fn(async () => ({ id: 99, tabs: [{ id: 7 }] })) },
-      tabs: { update: vi.fn(async (_id, options) => { url = options.url }) },
-      runtime: { getURL: (path: string) => 'chrome-extension://example/' + path },
+      windows: { create: vi.fn() },
+      tabs: { update: vi.fn(), create: vi.fn() },
     })
-    await initializePrivacy()
+    expect(await initializePrivacy()).toBe(false)
   })
-  afterEach(() => { reviewClosed(99); vi.unstubAllGlobals() })
-  const sender = () => ({ url, tab: { windowId: 99 } as chrome.tabs.Tab, frameId: 0 })
-  const approve = () => ({
-    type: 'DECIDE_REVIEW' as const, key: new URL(url).searchParams.get('key')!, decision: 'allow' as const,
+  afterEach(() => {
+    expect(chrome.windows.create).not.toHaveBeenCalled()
+    expect(chrome.tabs.create).not.toHaveBeenCalled()
+    expect(chrome.tabs.update).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 
   it('purges legacy credentials, stale notice grants and orphaned metadata before any interaction', () => {
-    expect(hasConsent()).toBe(false)
+    expect(disk.yuanpickNotice).toBeUndefined()
     expect(disk[WEB_OAUTH_STORAGE_KEY]).toBeUndefined()
     expect(memory).toEqual({})
     expect(chrome.windows.create).not.toHaveBeenCalled()
@@ -47,25 +45,13 @@ describe('worker disclosure boundary', () => {
     }
   })
 
-  it('rejects page, iframe, wrong-window and replay decisions, persists for one policy version only', async () => {
-    const pending = requireConsent()
-    await vi.waitFor(() => expect(url).toContain('review.html?key='))
-    expect(() => reviewDecision(approve(), { ...sender(), url: 'https://chatgpt.com/' })).toThrow()
-    expect(() => reviewDecision(approve(), { ...sender(), frameId: 1 })).toThrow()
-    expect(() => reviewDecision(approve(), { ...sender(), tab: { windowId: 4 } as chrome.tabs.Tab })).toThrow()
-    expect(hasConsent()).toBe(false)
-    reviewDecision(approve(), sender())
-    await pending
-    expect(() => reviewDecision(approve(), sender())).toThrow()
-    expect(disk.yuanpickNotice).toBe(NOTICE_VERSION)
-    await initializePrivacy()
-    await requireConsent()
-    expect(chrome.windows.create).toHaveBeenCalledTimes(1)
-    disk.yuanpickNotice = 'outdated'
-    await initializePrivacy()
-    expect(hasConsent()).toBe(false)
-    await withdrawConsent()
-    expect(disk.yuanpickNotice).toBeUndefined()
+  it.each(['2026-12-23.1', '2026-12-23.2', 'unknown'])('discards the old %s marker without enabling account access', async version => {
+    disk.yuanpickNotice = version
+    memory.gpfcJobs = { stale: { status: 'ready' } }
+    expect(await initializePrivacy()).toBe(false)
+    expect(memory).toEqual({})
+    expect(disk).toEqual({})
+    expect(chrome.storage.local.set).not.toHaveBeenCalled()
   })
 
   it('migrates the known account identity without a credential or unrecognized values', async () => {
@@ -78,7 +64,8 @@ describe('worker disclosure boundary', () => {
     expect(await openBinding(disk[WEB_OAUTH_STORAGE_KEY])).toEqual({
       loginHint: 'selected', selectedAt: 100, expiresAt: 0, grantedScopes: [PICKER_SCOPE, 'openid'],
     })
-    expect(hasConsent()).toBe(false)
+    expect(await initializePrivacy()).toBe(true)
+    expect(disk.yuanpickNotice).toBeUndefined()
   })
 
   it('encrypts each binding with a new IV and rejects altered storage', async () => {
@@ -91,29 +78,33 @@ describe('worker disclosure boundary', () => {
     await expect(openBinding({ accountId: 'forged' })).rejects.toThrow()
   })
 
-  it('does not treat closing the window as agreement', async () => {
-    const pending = requireConsent()
-    await vi.waitFor(() => expect(url).not.toBe(''))
-    reviewClosed(99)
-    await expect(pending).rejects.toThrow()
-    expect(hasConsent()).toBe(false)
+  it('preserves an encrypted binding and current job across restarts without writing a decision', async () => {
+    const binding = await sealBinding({ provider: 'chrome-profile', accountId: 'test-account' })
+    disk[WEB_OAUTH_STORAGE_KEY] = binding
+    disk.yuanpickNotice = '2026-12-23.2'
+    memory.gpfcJobs = { current: { status: 'picking' } }
+    expect(await initializePrivacy()).toBe(true)
+    expect(await initializePrivacy()).toBe(true)
+    expect(disk).toEqual({ [WEB_OAUTH_STORAGE_KEY]: binding })
+    expect(memory.gpfcJobs).toEqual({ current: { status: 'picking' } })
+    expect(chrome.storage.local.set).not.toHaveBeenCalled()
   })
 
-  it('asks once when upgrading from batch review and reuses consent across worker restarts', async () => {
-    disk.yuanpickNotice = '2026-12-23.1'
-    memory.gpfcJobs = { stale: { status: 'ready' } }
-    await initializePrivacy()
-    expect(memory.gpfcJobs).toBeUndefined()
-    expect(hasConsent()).toBe(false)
-    const pending = requireConsent()
-    await vi.waitFor(() => expect(url).not.toBe(''))
-    await expect(requireConsent()).rejects.toThrow()
-    reviewDecision(approve(), sender())
-    await pending
-    await requireConsent()
-    await initializePrivacy()
-    await requireConsent()
-    expect(hasConsent()).toBe(true)
-    expect(chrome.windows.create).toHaveBeenCalledTimes(1)
+  it('respects disconnect even with a leftover account record and transient grant', async () => {
+    disk[AUTH_DISCONNECTED_STORAGE_KEY] = true
+    disk[WEB_OAUTH_STORAGE_KEY] = await sealBinding({ provider: 'chrome-profile', accountId: 'test-account' })
+    memory[WEB_OAUTH_STORAGE_KEY] = { token: 'fixture', grantedScopes: [PICKER_SCOPE] }
+    expect(await initializePrivacy()).toBe(false)
+    expect(memory).toEqual({})
+    expect(disk[AUTH_DISCONNECTED_STORAGE_KEY]).toBe(true)
+    expect(disk.yuanpickNotice).toBeUndefined()
+  })
+
+  it('restores a scoped session on worker wake but rejects an unrelated grant', async () => {
+    memory[WEB_OAUTH_STORAGE_KEY] = { token: 'fixture', grantedScopes: [PICKER_SCOPE] }
+    expect(await initializePrivacy()).toBe(true)
+    memory[WEB_OAUTH_STORAGE_KEY] = { token: 'fixture', grantedScopes: ['openid'] }
+    expect(await initializePrivacy()).toBe(false)
+    expect(memory).toEqual({})
   })
 })

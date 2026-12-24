@@ -114,7 +114,6 @@ export default defineConfig(({ mode }) => {
         input: {
           popup: resolve(import.meta.dirname, 'popup.html'),
           options: resolve(import.meta.dirname, 'options.html'),
-          review: resolve(import.meta.dirname, 'review.html'),
           ...(mode === 'production' ? {} : { test: resolve(import.meta.dirname, 'test.html') }),
           background: resolve(import.meta.dirname, 'src/background.ts'),
         },

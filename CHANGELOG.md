@@ -1,5 +1,12 @@
 # Changelog / 更新日志
 
+## 1.4.3 · 2026-12-24
+
+- Removed the YuanPick confirmation window, its approval messages and the versioned notice flag. Select files directly on the first click. Google handles any required sign-in and permission requests.
+- A fresh installation stays idle until the first deliberate connection or selection. Existing connections can still renew silently. Choosing Done adds files to the original draft and never sends a message.
+- 移除首次连接、升级和重连时的扩展确认窗口，清除旧提示记录。点击小风车直接进入选图流程。Google 登录和授权由 Google 处理。
+- 未连接时不会因悬停或打开网页而访问 Google。已连接的账号仍可静默续期。选图完成后直接添加到原草稿，不自动发送消息。
+
 ## 1.4.2 · 2026-12-23
 
 - Choosing Done in Google Photos attaches the selected files directly to the original draft. Cancel in the Picker to stop. YuanPick does not send messages. The updated privacy notice appears once on upgrade.

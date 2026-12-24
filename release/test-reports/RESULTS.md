@@ -1,3 +1,14 @@
+# YuanPick 1.4.3 · GitHub build
+
+On 24 December 2026, TypeScript, ESLint, 236 tests in 26 files and 24 isolated Chrome scenarios passed. The 19 files in the GitHub archive matched the checked-in distribution. The extension ID, permissions, OAuth clients and composer icon were unchanged.
+
+- Fresh installation, upgrade, reconnect, selection and attachment showed no extra YuanPick window. A real 1.4.2 package reproduced the original prompt in a separate local upgrade check. After closing that prompt without agreeing and upgrading to 1.4.3, the first click opened the simulated Picker directly. The draft and button were preserved.
+- Passive page activity and synthetic clicks made no account or API calls without a connection. Declining the simulated Google grant stopped the operation. Cancelled selections and a switch to a different conversation caused zero media downloads.
+- Two consecutive batches of photos and a ready video attached directly in English and Chinese. Both 310-second idle tests and the 20-cycle recovery test passed.
+- All sign-in, selection, media and ChatGPT interactions used isolated test fixtures. No personal browser, real uploads or platform approvals were involved. [Test instructions](../../docs/DEVELOPMENT.md).
+
+本次通过 236 项自动化测试和 24 项隔离浏览器检查。另用 1.4.2 安装包复现旧提示，直接关闭后升级到 1.4.3。在保留草稿的情况下，点击小风车直接进入模拟选择器。未使用真实账号、私人相册或聊天记录。
+
 # YuanPick 1.4.2 · GitHub build
 
 On 23 December 2026, TypeScript, ESLint, 232 tests in 26 files and 24 isolated Chrome scenarios passed. The GitHub ZIP contains 22 files. Its manifest, fixed ID, OAuth configuration and permissions match the previous release except for the version number.

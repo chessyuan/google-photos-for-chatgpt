@@ -1,26 +1,20 @@
 import { sealBinding } from './account-binding'
 import {
-  PICKER_SCOPE, AUTH_RENEWAL_ALARM, GOOGLE_PHOTOS_READINESS_STORAGE_KEY, JOB_STORAGE_KEY,
+  PICKER_SCOPE, AUTH_DISCONNECTED_STORAGE_KEY, AUTH_RENEWAL_ALARM, GOOGLE_PHOTOS_READINESS_STORAGE_KEY, JOB_STORAGE_KEY,
   STANDBY_SESSION_ALARM, STANDBY_SESSION_STORAGE_KEY, WEB_OAUTH_STORAGE_KEY,
 } from '../shared/constants'
-import { UserFacingError } from '../shared/errors'
-import { message } from '../shared/i18n'
 
-// Change on any material change to access, use, destination or retention.
-// The worker is the only writer. Never infer consent from an OAuth grant.
-export const NOTICE_VERSION = '2026-12-23.2'
-const key = 'yuanpickNotice'
-let accepted = false
-let prompting = false
-let epoch = 0
-
-export async function initializePrivacy(): Promise<void> {
-  accepted = false
+// Restore background work only for a saved account. A fresh install stays
+// idle until a user action completes the normal Google authorization flow.
+export async function initializePrivacy(): Promise<boolean> {
   const { local, session } = chrome.storage
   await local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
   await session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
+  // Remove the obsolete version flag without treating it as a connection.
+  await local.remove('yuanpickNotice')
   // Never import a legacy disk token into the new account cache.
   const legacy = (await local.get(WEB_OAUTH_STORAGE_KEY))[WEB_OAUTH_STORAGE_KEY] as Record<string, unknown> | undefined
+  let saved = false
   if (legacy && (legacy.format !== 'gcm-v1' || Object.keys(legacy).some(name => !['format', 'iv', 'ciphertext'].includes(name)))) {
     await local.remove(WEB_OAUTH_STORAGE_KEY)
     await session.remove(WEB_OAUTH_STORAGE_KEY)
@@ -37,86 +31,22 @@ export async function initializePrivacy(): Promise<void> {
         grantedScopes: legacy.grantedScopes.includes('openid') ? [PICKER_SCOPE, 'openid'] : [PICKER_SCOPE],
       }
     }
-    if (hint) await local.set({ [WEB_OAUTH_STORAGE_KEY]: await sealBinding(hint) })
+    if (hint) {
+      await local.set({ [WEB_OAUTH_STORAGE_KEY]: await sealBinding(hint) })
+      saved = true
+    }
+  } else if (legacy) {
+    saved = Array.isArray(legacy.iv) && Array.isArray(legacy.ciphertext)
   }
-  accepted = (await local.get(key))[key] === NOTICE_VERSION
-  if (!accepted) {
+  if (!saved) {
+    const web = (await session.get(WEB_OAUTH_STORAGE_KEY))[WEB_OAUTH_STORAGE_KEY] as Record<string, unknown> | undefined
+    saved = typeof web?.token === 'string' && web.token.length > 0 &&
+      Array.isArray(web.grantedScopes) && web.grantedScopes.includes(PICKER_SCOPE)
+  }
+  if (!saved || (await local.get(AUTH_DISCONNECTED_STORAGE_KEY))[AUTH_DISCONNECTED_STORAGE_KEY] === true) {
     await session.remove([WEB_OAUTH_STORAGE_KEY, JOB_STORAGE_KEY, STANDBY_SESSION_STORAGE_KEY, GOOGLE_PHOTOS_READINESS_STORAGE_KEY])
     await Promise.all([chrome.alarms.clear(AUTH_RENEWAL_ALARM), chrome.alarms.clear(STANDBY_SESSION_ALARM)])
+    return false
   }
-}
-
-export const hasConsent = () => accepted
-
-interface Review {
-  windowId?: number
-  answer: (choice: boolean) => void
-}
-const pending = new Map<string, Review>()
-
-// This UI runs only on chrome-extension://.../review.html. The host page
-// cannot inspect, simulate a click in, or write a decision to this window.
-export function reviewDecision(
-  request: { type: 'READ_REVIEW' | 'DECIDE_REVIEW'; key: string; decision?: 'allow' | 'cancel' },
-  sender: chrome.runtime.MessageSender,
-) {
-  const review = pending.get(request.key)
-  if (!review || sender.url !== chrome.runtime.getURL('review.html?key=' + request.key) ||
-    sender.frameId !== 0 || sender.tab?.windowId !== review.windowId || review.windowId === undefined) {
-    throw new UserFacingError(message('reviewExpired'))
-  }
-  if (request.type === 'DECIDE_REVIEW') {
-    review.answer(request.decision === 'allow')
-  }
-  return { ok: true as const }
-}
-
-export function reviewClosed(windowId: number) {
-  for (const review of pending.values()) if (review.windowId === windowId) review.answer(false)
-}
-
-async function requestConsentNotice(): Promise<boolean> {
-  const id = crypto.randomUUID()
-  let finish!: (choice: boolean) => void
-  const result = new Promise<boolean>((resolve) => { finish = resolve })
-  const review: Review = { answer: (choice) => { pending.delete(id); finish(choice) } }
-  pending.set(id, review)
-  try {
-    // Create first so the decision is bound to an owned window before its script runs.
-    const popup = await chrome.windows.create({
-      type: 'popup', url: 'about:blank', width: 572, height: 740, focused: true,
-    })
-    review.windowId = popup?.id
-    const tabId = popup?.tabs?.[0]?.id
-    if (tabId === undefined || review.windowId === undefined) throw new UserFacingError(message('reviewExpired'))
-    await chrome.tabs.update(tabId, { url: chrome.runtime.getURL('review.html?key=' + id) })
-    return await result
-  } finally {
-    pending.delete(id)
-  }
-}
-
-export async function requireConsent() {
-  if (accepted) return
-  if (prompting) throw new UserFacingError(message('reviewPending'))
-  prompting = true
-  const generation = epoch
-  try {
-    if (!await requestConsentNotice() || generation !== epoch) throw new UserFacingError(message('noticeDeclined'))
-    await chrome.storage.local.set({ [key]: NOTICE_VERSION })
-    if (generation !== epoch) {
-      await chrome.storage.local.remove(key)
-      throw new UserFacingError(message('noticeDeclined'))
-    }
-    accepted = true
-  } finally {
-    prompting = false
-  }
-}
-
-export async function withdrawConsent() {
-  epoch++
-  accepted = false
-  for (const request of pending.values()) request.answer(false)
-  await chrome.storage.local.remove(key)
+  return true
 }

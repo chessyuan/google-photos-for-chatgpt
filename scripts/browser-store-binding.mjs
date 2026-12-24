@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
-import { reviewPage } from './review-fixture.mjs'
+import { watchForExtraNotice } from './review-fixture.mjs'
 
 const scope = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly'
 const client = '00000000-syntheticweb.apps.googleusercontent.com'
@@ -50,8 +50,8 @@ try {
   assert.equal(manifest.key,undefined)
   assert.equal(manifest.oauth2.client_id,native)
   assert.deepEqual(manifest.oauth2.scopes,[scope])
-  assert.equal(manifest.version_name,'1.4.2')
-  assert.equal(manifest.version,'1.4.2.1')
+  assert.equal(manifest.version_name,'1.4.3')
+  assert.equal(manifest.version,'1.4.3.1')
   report.matchedLocalBuild = true
   await worker.evaluate(({client,scope,id})=>{
     const state = globalThis.trial = {count:0, subjects:0, revokes:0, states:[], picker:0, invalid:0}
@@ -99,11 +99,9 @@ try {
   },{client,scope,id})
   await page.goto(root+'options.html')
   const choose = () => page.evaluate(()=>chrome.runtime.sendMessage({type:'CONNECT_AUTH',force:true}))
-  const first = choose()
-  const notice = await reviewPage(context,'#notice')
+  const noPrompts = watchForExtraNotice(context)
   assert.equal(await worker.evaluate(()=>globalThis.trial.count),0)
-  await notice.locator('#allow').click()
-  assert.equal((await first).ok,false)
+  assert.equal((await choose()).ok,false)
   assert.equal(await page.evaluate(async()=>Boolean((await chrome.storage.session.get('gpfcGoogleWebOAuth')).gpfcGoogleWebOAuth)),false)
   assert.equal(await worker.evaluate(()=>globalThis.trial.picker),0)
   report.badStateRejected = true
@@ -120,6 +118,7 @@ try {
   assert.equal((await page.evaluate(()=>chrome.runtime.sendMessage({type:'DISCONNECT_AUTH'}))).ok,true)
   const metrics = await worker.evaluate(()=>{ const s=globalThis.trial;return [s.count,s.subjects,s.revokes,s.invalid] })
   assert.deepEqual(metrics,[3,2,1,0])
+  noPrompts()
   report.webAccountsSwitched = true
   report.matchedRedirectAndUniqueState = true
   report.mockRevocation = true

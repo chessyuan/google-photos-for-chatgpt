@@ -96,9 +96,9 @@ try {
   const setup = await context.newPage()
   await setup.goto(root + 'picker-finished.html')
   await setup.evaluate(async () => {
+    await chrome.runtime.sendMessage({ type: 'GET_CONFIG' })
     await chrome.storage.session.clear()
     await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
     await chrome.storage.local.set({ gpfcGoogleWebOAuth: { provider: 'chrome-profile', accountId: 'idle-fixture' } })
   })
   const ready = context.waitForEvent('serviceworker', { predicate: w => w.url() === root + 'background.js' })
@@ -144,9 +144,15 @@ try {
   const modes = reading ? ['foreground-reading'] : pageError ? ['api-ok-page-error', 'persistent-page-error', 'already-selected', 'opaque-reconnect'] : repeat ? Array.from({ length: 10 }, () => cycle).flat()
     : workerOnly ? ['overnight-after-worker-stop'] : ['missing-at-provider', 'real-idle', 'overnight-after-worker-stop']
   for (const mode of modes) {
-    await control.waitForFunction(async () => Boolean((await chrome.storage.session.get('gpfcStandbyPickerSession')).gpfcStandbyPickerSession))
+    // Await the actual storage result, then use the same snapshot in this cycle.
     const staleId = await control.evaluate(async mode => {
-      const { gpfcStandbyPickerSession: standby } = await chrome.storage.session.get('gpfcStandbyPickerSession')
+      const deadline = Date.now() + 10_000
+      let standby
+      while (!standby && Date.now() < deadline) {
+        standby = (await chrome.storage.session.get('gpfcStandbyPickerSession')).gpfcStandbyPickerSession
+        if (!standby) await new Promise(resolve => setTimeout(resolve, 30))
+      }
+      if (!standby?.sessionId || standby.used) throw Error('Expected an unused standby session')
       if (mode === 'opaque-reconnect') {
         const key = 'service-' + standby.sessionId
         const session = (await chrome.storage.session.get(key))[key]

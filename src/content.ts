@@ -112,7 +112,7 @@ async function attachFilesForJob(job: PublicJob): Promise<void> {
   if (!transfer.approved) return
   if (location.href !== destination) {
     await sendRequest({ type: 'CANCEL_JOB', jobId: job.id })
-    throw new Error(message('reviewExpired'))
+    throw new Error(message('requestExpired'))
   }
   const trace = job.performanceTrace
     ? structuredClone(job.performanceTrace)
@@ -147,7 +147,7 @@ async function attachFilesForJob(job: PublicJob): Promise<void> {
     const permission = await sendRequest({ type: 'VERIFY_HANDOFF', jobId: job.id })
     if (!permission.ok || !permission.approved || location.href !== destination) {
       await sendRequest({ type: 'CANCEL_JOB', jobId: job.id })
-      throw new Error(message('reviewExpired'))
+      throw new Error(message('requestExpired'))
     }
     handoffStarted = true
     const result = await attachFilesToChatGPT(downloaded.files, trace)

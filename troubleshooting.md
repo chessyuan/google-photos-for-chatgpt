@@ -4,7 +4,7 @@
 |---|---|
 | Not configured / 未配置 | The ID reservation ZIP cannot sign in. Check the installed channel and actual extension ID. 商店首包仅用于取得 ID，需另行配置两个客户端。 |
 | No button / 找不到按钮 | Check desktop Chrome, chatgpt.com access and a visible composer. Avoid loading two builds. Save the draft before a manual page reload. 检查站点权限、输入框和重复安装。手动刷新前先保留草稿。 |
-| Notice cancelled / 拒绝告知 | Retry from the button or Settings only when ready. Closing is a decline. 主动点击可重新阅读。关闭不会授权。 |
+| Old YuanPick window / 旧版弹窗 | Close the old window and reload the 1.4.3 extension from Chrome’s extensions page. Google still handles sign-in and grants. 关掉旧窗口，更新后在扩展管理页重新加载。Google 仍会按需要求登录或授权。 |
 | Account mismatch / 账号不一致 | Check the active Chrome profile and the Google account shown in the Picker. Choose another account in Settings. 授权受测试用户或组织策略限制时请联系管理员。 |
 | Picker reopened / 选图窗口 | Click the same button to return to an open session. For an expired session start again. Do not reuse a previous link. 应用窗口和普通窗口都由浏览器决定，过期后重新选择。 |
 | Cancel a selection / 取消选图 | Cancel in Google Photos before choosing Done. Done adds files to the draft and uploads may begin immediately. 要取消，请在 Google 相册中操作。点“完成”后会直接添加到草稿，上传可能随即开始。 |

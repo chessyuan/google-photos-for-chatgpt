@@ -57,7 +57,7 @@ const assets = new Map()
 const zip = new JSZip()
 const sha = data => createHash('sha256').update(data).digest('hex')
 for (const file of names) {
-  assert.match(file, /^(?:manifest\.json|(?:background|content|review|options|popup)\.js|(?:picker-finished|review|options|popup)\.html|privacy\/(?:index\.html|site\.css)|icons\/(?:16|32|48|128|512)\.png|assets\/ui-[\w-]+\.css|chunks\/[\w-]+\.js|_locales\/(?:en|zh_CN)\/messages\.json)$/, 'Unexpected file ' + file)
+  assert.match(file, /^(?:manifest\.json|(?:background|content|options|popup)\.js|(?:picker-finished|options|popup)\.html|privacy\/(?:index\.html|site\.css)|icons\/(?:16|32|48|128|512)\.png|assets\/ui-[\w-]+\.css|chunks\/[\w-]+\.js|_locales\/(?:en|zh_CN)\/messages\.json)$/, 'Unexpected file ' + file)
   const bytes = await readFile(resolve(dir,file))
   if (file.endsWith('.png')) {
     const { width, height, format } = await sharp(bytes).metadata()
@@ -66,7 +66,7 @@ for (const file of names) {
     assert.equal(height, width)
   } else {
     const text = bytes.toString('utf8')
-    assert.doesNotMatch(text, /REVIEW_TRANSFER|protectedDestination|reviewCheck|reviewAction|id="transfer"|id="protected"/)
+    assert.doesNotMatch(text, /READ_REVIEW|DECIDE_REVIEW|review\.html|noticeAccept|Agree and continue|同意并继续|连接前请阅读|REVIEW_TRANSFER|protectedDestination|reviewCheck|reviewAction|id="transfer"|id="protected"/)
     assert.doesNotMatch(text, /RUN_PHASE2|gpfc-phase2|Phase [12]|test\.html|Developer tests|console\.(?:log|debug|info|error|warn)\(|sourceMappingURL|BEGIN [\w ]*PRIVATE KEY|client_secret|GOCSPX-|ya29\.[\w-]{10,}|AIza[\w-]{32,}/i)
     if (file.endsWith('.js')) {
       assert.doesNotMatch(text, /\beval\s*\(|new Function\s*\(|importScripts\s*\(|import\s*\(\s*['"`]https?:|https:\/\/apis\.google\.com\/js/)
@@ -84,7 +84,7 @@ for (const file of names) {
   assets.set(file,bytes)
   zip.file(file,bytes,{ date:new Date('2026-01-01T00:00:00Z'),createFolders:false })
 }
-for (const file of ['manifest.json','review.html','review.js','background.js','content.js','options.html','popup.html','picker-finished.html','privacy/index.html','privacy/site.css','icons/512.png']) assert.ok(assets.has(file),file)
+for (const file of ['manifest.json','background.js','content.js','options.html','popup.html','picker-finished.html','privacy/index.html','privacy/site.css','icons/512.png']) assert.ok(assets.has(file),file)
 const manifest = JSON.parse(assets.get('manifest.json'))
 assert.equal(manifest.manifest_version,3)
 assert.equal(manifest.version, version)
@@ -107,7 +107,7 @@ for (const lang of ['en','zh_CN']) {
   const msgs = JSON.parse(assets.get('_locales/'+lang+'/messages.json'))
   assert.equal(msgs.extensionName.message,'YuanPick')
   assert.ok(msgs.extensionDescription.message.length <= 132)
-  for (const key of ['noticeScope','noticeTransfer','noticeControl','noticeAccount','privacySummary','reviewHelp','noticeAccept','cancel']) assert.ok(msgs[key].message)
+  for (const key of ['privacyPolicy','privacySummary','privacyHelp','connectGooglePhotos','selectFromGooglePhotos','disconnect','beforeConnect','requestExpired']) assert.ok(msgs[key].message)
 }
 const bg = assets.get('background.js').toString()
 if (beta) {

@@ -20,7 +20,7 @@ Choose photos and videos in Google Photos and attach them to a ChatGPT draft. No
 
 ## How it works
 
-Install the open-source Chrome extension. Open a private chat and click the YuanPick icon by the message box. Read the disclosure, connect your Google account and pick the files you want. Check the destination before choosing Done. Check the draft yourself before sending.
+Install the open-source Chrome extension. Open a private chat and click the YuanPick icon by the message box. Sign in with Google if needed and pick the files you want. Check the destination before choosing Done. Check the draft yourself before sending.
 
 ## Before you share
 
@@ -33,7 +33,7 @@ Only selected items are read. YuanPick processes files in browser memory. A loca
 
 ## 使用说明
 
-安装开源 Chrome 扩展。在私密对话输入框旁点击 YuanPick 图标，阅读告知并连接 Google 账号。核对接收对话后，在选择器中勾选文件并点“完成”。自行检查草稿再发送。
+安装开源 Chrome 扩展。在私密对话输入框旁点击 YuanPick 图标。如有需要，在 Google 登录。核对接收对话后，在选择器中勾选文件并点“完成”。自行检查草稿再发送。
 
 ## 分享之前
 
@@ -44,7 +44,7 @@ const help = [`# YuanPick support
 
 ## Connection and selection
 
-Use a desktop Chrome profile and the same Google account in the Picker. After reading the disclosure, allow selected-item access. If a session expires, reopen YuanPick. To change accounts, choose another account in settings. Chrome can open a captured link in the Google Photos web app or use a separate browser window. Do not reuse an old Picker URL.
+Use a desktop Chrome profile and the same Google account in the Picker. Google may ask for access to the selected items. If a session expires, reopen YuanPick. To change accounts, choose another account in settings. Chrome can open a captured link in the Google Photos web app or use a separate browser window. Do not reuse an old Picker URL.
 
 ## No attachment appeared
 
@@ -57,7 +57,7 @@ Use Disconnect in YuanPick, then review [Google connections](https://myaccount.g
 
 ## 连接和选取
 
-在桌面 Chrome 使用扩展，确保选择器中的 Google 账号一致。阅读告知后授权访问所选文件。会话过期时重新打开，需要换号可在设置中另选账号。Chrome 可能把链接交给已安装的 Google 相册网页应用，也可能打开独立窗口。不要复用旧选择器链接。
+在桌面 Chrome 使用扩展，确保选择器中的 Google 账号一致。Google 可能会请求访问所选文件的权限。会话过期时重新打开，需要换号可在设置中另选账号。Chrome 可能把链接交给已安装的 Google 相册网页应用，也可能打开独立窗口。不要复用旧选择器链接。
 
 ## 附件没有出现
 

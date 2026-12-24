@@ -56,8 +56,8 @@ try {
   const setup = await context.newPage()
   await setup.goto('chrome-extension://' + id + '/picker-finished.html')
   await setup.evaluate(async () => {
+    await chrome.runtime.sendMessage({ type: 'GET_CONFIG' })
     await chrome.storage.local.clear()
-    await chrome.storage.local.set({ yuanpickNotice: '2026-12-23.2' })
   })
   const restarted = context.waitForEvent('serviceworker', { predicate: w => w.url().endsWith('/background.js') })
   await setup.evaluate(() => chrome.runtime.reload()).catch(() => undefined)

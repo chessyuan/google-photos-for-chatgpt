@@ -1,4 +1,4 @@
-import { hasConsent, initializePrivacy, requireConsent, reviewClosed, reviewDecision, withdrawConsent } from './background/privacy'
+import { initializePrivacy } from './background/privacy'
 import { forgetJobs } from './background/job-store'
 import {
   AUTH_RENEWAL_ALARM,
@@ -39,6 +39,8 @@ import {
   getGoogleAuthorization,
   getGoogleAuthState,
   getManifestClientId,
+  isChromeClientConfigured,
+  isGoogleAccountChooserConfigured,
   isOAuthConfigured,
   prepareGoogleAuthorization,
 } from './background/google-auth'
@@ -90,7 +92,11 @@ import {
 import { message } from './shared/i18n'
 import { isVideo } from './shared/media'
 
-const privacyReady = initializePrivacy().then(() => true, () => false)
+let connectionActive = false
+const privacyReady = initializePrivacy().then(saved => {
+  connectionActive = saved
+  return true
+}, () => false)
 const transfers = new Map<string, { documentId: string; claimed: boolean }>()
 const pickerApi = new PickerApi(authorizedFetch)
 let reuseCheck: Promise<RuntimeResponse> | undefined
@@ -344,7 +350,7 @@ async function createStandbySession(): Promise<void> {
 }
 
 async function prewarmStandbySession(replaceUsed = false): Promise<void> {
-  if (!hasConsent()) return
+  if (!connectionActive) return
   if (accountChange) return
   if (standbyCreation) {
     if (replaceUsed) standbyReplaceRequested = true
@@ -373,7 +379,7 @@ function scheduleStandbyPrewarm(replaceUsed = false): void {
 }
 
 function scheduleAuthMaintenance(): void {
-  if (!hasConsent()) return
+  if (!connectionActive) return
   if (accountChange) return
   if (authMaintenance) {
     authMaintenanceRequested = true
@@ -1154,6 +1160,9 @@ async function beginPicker(
   try {
     ensureJobActive(job)
     const click = await authorizePickerClick()
+    ensureJobActive(job)
+    if (accountChange) throw new UserFacingError(message('accountChangeInProgress'))
+    connectionActive = true
     let authorization = click.authorization
     const bindApi = async () => {
       ensureJobActive(job)
@@ -1378,7 +1387,7 @@ async function startPicker(
   activePickerStartsByTab.set(tabId, job)
   try {
     if (kind === 'chatgpt') job.targetRouteHash = await routeHash(job.id, targetUrl)
-    if (generation !== authMaintenanceGeneration || !hasConsent()) throw new UserFacingError(message('reviewExpired'))
+    if (generation !== authMaintenanceGeneration) throw new UserFacingError(message('accountChangeInProgress'))
     await putJob(job)
     const taken =
       kind === 'chatgpt'
@@ -1452,7 +1461,7 @@ function changeAccount(kind: AccountChange): Promise<void> {
       try {
         await disconnectGooglePhotos()
       } finally {
-        await withdrawConsent()
+        connectionActive = false
         for (const job of await getAllJobs()) {
           await chrome.alarms.clear(pickerPollAlarmPrefix + job.id)
           await chrome.alarms.clear(pickerCloseAlarmPrefix + job.id)
@@ -1464,6 +1473,7 @@ function changeAccount(kind: AccountChange): Promise<void> {
       }
     } else {
       await connectGooglePhotos(true, kind === 'chrome-profile' ? kind : undefined)
+      if (generation === authMaintenanceGeneration) connectionActive = true
     }
   })().finally(() => {
     if (generation !== authMaintenanceGeneration) return
@@ -1497,7 +1507,7 @@ function isRuntimeRequest(value: unknown): value is RuntimeRequest {
   if (!value || typeof value !== 'object' || !('type' in value)) return false
   const type = (value as { type: unknown }).type
   return [
-    'READ_REVIEW', 'DECIDE_REVIEW', 'BEGIN_TRANSFER', 'VERIFY_HANDOFF',
+    'BEGIN_TRANSFER', 'VERIFY_HANDOFF',
     'START_PICKER',
     'WARM_PICKER',
     'GET_JOB',
@@ -1516,7 +1526,7 @@ function inactiveState() {
   return {
     status: 'disconnected' as const, connected: false, authorized: false,
     message: message('beforeConnect'), accountSelection: 'google-chooser' as const,
-    canChooseProvider: false,
+    canChooseProvider: isOAuthConfigured() && isGoogleAccountChooserConfigured() && isChromeClientConfigured(),
   }
 }
 
@@ -1524,8 +1534,7 @@ async function handleRequest(
   request: RuntimeRequest,
   sender: chrome.runtime.MessageSender,
 ): Promise<RuntimeResponse> {
-  if (!await privacyReady) throw new UserFacingError(message('reviewExpired'))
-  if (request.type === 'READ_REVIEW' || request.type === 'DECIDE_REVIEW') return reviewDecision(request, sender)
+  if (!await privacyReady) throw new UserFacingError(message('requestExpired'))
   const fromChat = sender.url?.startsWith('https://chatgpt.com/') && sender.frameId === 0
   const control = sender.url === chrome.runtime.getURL('options.html') || sender.url === chrome.runtime.getURL('popup.html')
   const testPage = import.meta.env.MODE !== 'production' && sender.url?.startsWith(chrome.runtime.getURL('test.html'))
@@ -1535,13 +1544,12 @@ async function handleRequest(
     ['GET_AUTH_STATE', 'CONNECT_AUTH', 'DISCONNECT_AUTH', 'CLEAR_AUTH', 'GET_CONFIG'].includes(request.type))) {
     throw new UserFacingError(message('useConnectionSettings'))
   }
-  if (!hasConsent() && request.type !== 'GET_CONFIG') {
+  if (!connectionActive) {
     if (request.type === 'GET_AUTH_STATE') return { ok: true, authState: inactiveState() }
     if (request.type === 'WARM_PICKER' || request.type === 'GET_JOB') return { ok: true }
-    if (request.type === 'CONNECT_AUTH' || request.type === 'START_PICKER' || (request.type === 'CHECK_AUTH_REUSE' && control)) {
-      if (!isOAuthConfigured()) throw new UserFacingError(message('developmentBuildNotConfigured'))
-      await requireConsent()
-    } else throw new UserFacingError(message('noticeDeclined'))
+    if (!['GET_CONFIG', 'START_PICKER', 'CONNECT_AUTH', 'DISCONNECT_AUTH', 'CLEAR_AUTH'].includes(request.type)) {
+      throw new UserFacingError(message('requestExpired'))
+    }
   }
   switch (request.type) {
     case 'BEGIN_TRANSFER':
@@ -1549,14 +1557,14 @@ async function handleRequest(
       const job = await getJob(request.jobId)
       const documentId = sender.documentId
       if (!fromChat || !documentId || sender.frameId !== 0 || !job || job.targetTabId !== sender.tab?.id || accountChange) {
-        throw new UserFacingError(message('reviewExpired'))
+        throw new UserFacingError(message('requestExpired'))
       }
       const generation = authMaintenanceGeneration
       const validTarget = await targetTabExists(job)
-      if (generation !== authMaintenanceGeneration || !hasConsent() || accountChange) return { ok: true, approved: false }
+      if (generation !== authMaintenanceGeneration || !connectionActive || accountChange) return { ok: true, approved: false }
       if (!validTarget) {
         await handleRequest({ type: 'CANCEL_JOB', jobId: job.id }, sender)
-        throw new UserFacingError(message('reviewExpired'))
+        throw new UserFacingError(message('requestExpired'))
       }
       const permit = transfers.get(job.id)
       if (request.type === 'VERIFY_HANDOFF') {
@@ -1603,7 +1611,7 @@ async function handleRequest(
       const authState = await getGoogleAuthState()
       scheduleAuthMaintenance()
       if (authState.status === 'checking') scheduleStandbyPrewarm(false)
-      return { ok: true, authState: { ...authState, noticeAccepted: true } }
+      return { ok: true, authState }
     }
     case 'CHECK_AUTH_REUSE':
       if (sender.url !== chrome.runtime.getURL('options.html')) throw new UserFacingError(message('useConnectionSettings'))
@@ -1621,11 +1629,14 @@ async function handleRequest(
         await changeAccount('switch')
       } else {
         if (accountChange) throw new UserFacingError(message('accountChangeInProgress'))
+        const generation = authMaintenanceGeneration
         await connectGooglePhotos()
+        if (generation !== authMaintenanceGeneration) throw new UserFacingError(message('accountChangeInProgress'))
+        connectionActive = true
         scheduleAuthMaintenance()
       }
       await prewarmStandbySession(false)
-      return { ok: true, authState: { ...await getGoogleAuthState(), noticeAccepted: true } }
+      return { ok: true, authState: await getGoogleAuthState() }
     case 'DISCONNECT_AUTH':
     case 'CLEAR_AUTH':
       await changeAccount('disconnect')
@@ -1718,7 +1729,7 @@ chrome.runtime.onConnect.addListener((port) => {
     let downloadJob: PickerJob | undefined
 
     void (async () => {
-      if (!await privacyReady || !hasConsent() || accountChange) throw new UserFacingError(message('reviewExpired'))
+      if (!await privacyReady || !connectionActive || accountChange) throw new UserFacingError(message('requestExpired'))
       const job = await getJob(jobId)
       if (!job) throw new UserFacingError('Picker download job was not found.')
       if (port.sender?.tab?.id !== job.targetTabId) {
@@ -1732,7 +1743,7 @@ chrome.runtime.onConnect.addListener((port) => {
       if (job.targetKind === 'chatgpt' || import.meta.env.MODE === 'production') {
         const permit = transfers.get(job.id)
         if (!permit || permit.claimed || permit.documentId !== port.sender?.documentId ||
-          port.sender.frameId !== 0 || !port.sender.url?.startsWith('https://chatgpt.com/')) throw new UserFacingError(message('reviewExpired'))
+          port.sender.frameId !== 0 || !port.sender.url?.startsWith('https://chatgpt.com/')) throw new UserFacingError(message('requestExpired'))
         permit.claimed = true
       }
       downloadJob = job
@@ -1794,7 +1805,7 @@ chrome.runtime.onConnect.addListener((port) => {
 })
 
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
-  if (!hasConsent()) return
+  if (!connectionActive) return
   if ((!change.url && change.status !== 'complete') || !tab.url?.startsWith('https://photos.google.com/')) return
   void getAllJobs().then(async jobs => {
     const job = jobs.find(job => job.pickerTabId === tabId)
@@ -1811,8 +1822,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 })
 
 chrome.windows.onRemoved.addListener((windowId) => {
-  reviewClosed(windowId)
-  if (!hasConsent()) return
+  if (!connectionActive) return
   void (async () => {
     for (const job of await getAllJobs()) {
       if (job.pickerWindowId === windowId && job.status === 'picking') {
@@ -1836,7 +1846,7 @@ chrome.windows.onRemoved.addListener((windowId) => {
 }, { windowTypes: ['normal', 'popup', 'app'] })
 
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
-  if (!hasConsent()) return
+  if (!connectionActive) return
   void getAllJobs().then(async jobs => {
     const job = jobs.find(job => job.pickerTabId === removedTabId && hasPickerWindow(job))
     if (!job || addedTabId === job.targetTabId) return
@@ -1849,7 +1859,7 @@ chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
 })
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (!hasConsent()) return
+  if (!connectionActive) return
   void (async () => {
     for (const job of await getAllJobs()) {
       if (
@@ -1876,7 +1886,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 })
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  void privacyReady.then(ok => { if (ok && hasConsent()) handleAlarm(alarm) })
+  void privacyReady.then(ok => { if (ok && connectionActive) handleAlarm(alarm) })
 })
 
 function handleAlarm(alarm: chrome.alarms.Alarm) {
@@ -1960,7 +1970,7 @@ chrome.runtime.onStartup.addListener(() => {
 // Chrome may drop one-shot alarms on restart or update. Restore from the
 // trusted account record once on worker start, even with no open ChatGPT tab.
 void privacyReady.then(async ok => {
-  if (!ok || !hasConsent()) return
+  if (!ok || !connectionActive) return
   void chrome.alarms.get(AUTH_RENEWAL_ALARM).then((alarm) => {
     if (!alarm) scheduleAuthMaintenance()
   }).catch(() => undefined)

@@ -1,10 +1,10 @@
 # YuanPick privacy policy
 
-Effective 23 December 2026 · Notice 2026-12-23.2 · YuanPick 1.4.2 · Independent open-source extension maintained by chessyuan.
+Effective 24 December 2026 · YuanPick 1.4.3 · Independent open-source extension maintained by chessyuan.
 
 ## What you choose
 
-YuanPick adds attachments to a ChatGPT draft. Before any Google account lookup, authorization or Picker warm-up, YuanPick asks you to agree. Refusing or closing the notice blocks access. Consent is recorded on this device and requested again on a material change or after disconnection. It is separate from Google's own authorization screen.
+YuanPick adds attachments to a ChatGPT draft. Without a saved connection, Google access starts when you click the photo button or connect an account. Google handles sign-in and any required permissions. YuanPick opens no additional approval window. The privacy policy is always available in the toolbar popup and settings.
 
 Google Photos Picker lets YuanPick read only items you explicitly select in a session. Google supplies identifiers, filenames, dates, media types, dimensions and other available metadata, temporary URLs and the file contents. YuanPick cannot browse the rest of your library. The developer has no collection server, cannot view your library through YuanPick and receives no photos, credentials or conversations. No ads, analytics, tracking or sale of data.
 
@@ -12,7 +12,7 @@ Google Photos Picker lets YuanPick read only items you explicitly select in a se
 
 Chrome Identity can provide the current profile ID and email to identify the connected account and prevent account changes. Email is shown in the extension and is not saved by YuanPick. A separately chosen Google account may use OpenID to return a stable account identifier for same-account renewal. Google receives OAuth requests, account hints, token validation or revocation requests, Picker session operations and downloads. YuanPick does not ask for your Google password. Chrome and Google control their own sign-in state.
 
-After consent, opening a supported tab, returning to it or checking the connection can silently renew access and prepare an empty Picker session. This does not select or download photos. YuanPick checks the destination tab and temporarily keeps a per-selection hash of the chat path and temporary chat setting in session memory to detect a switch. It locates upload controls, observes attachment UI changes and looks for specific connection errors in its own Picker window. It does not collect chat history, read draft text for transfer, send a message, or build browsing profiles.
+With a saved connection, opening a supported tab, returning to it or checking the connection can silently renew access and prepare an empty Picker session. This does not select or download photos. YuanPick checks the destination tab and temporarily keeps a per-selection hash of the chat path and temporary chat setting in session memory to detect a switch. It locates upload controls, observes attachment UI changes and looks for specific connection errors in its own Picker window. It does not collect chat history, read draft text for transfer, send a message, or build browsing profiles.
 
 ## What reaches OpenAI
 
@@ -22,11 +22,11 @@ Personal ChatGPT content may be used to train models. Only continue in a private
 
 ## Retention and removal
 
-Native access tokens are cached by Chrome. Web access tokens use trusted, in-memory extension session storage and expire or are replaced. The notice version and a disconnect preference may be kept locally. YuanPick encrypts the connection method, account binding and renewal context with AES-GCM. A non-exportable Web Crypto key stays in the extension’s IndexedDB until disconnect or uninstall. This protects the record, but cannot secure a compromised browser profile. Legacy disk tokens are removed on upgrade. No refresh token or client secret is stored. File bytes are processed in browser memory. YuanPick does not save a media library or write downloads to disk. This does not control browser, operating system or recipient storage.
+Native access tokens are cached by Chrome. Web access tokens use trusted, in-memory extension session storage and expire or are replaced. A disconnect preference may be kept locally. Upgrading removes the old notice flag. YuanPick encrypts the connection method, account binding and renewal context with AES-GCM. A non-exportable Web Crypto key stays in the extension’s IndexedDB until disconnect or uninstall. This protects the record, but cannot secure a compromised browser profile. Legacy disk tokens are removed on upgrade. No refresh token or client secret is stored. File bytes are processed in browser memory. YuanPick does not save a media library or write downloads to disk. This does not control browser, operating system or recipient storage.
 
 Temporary Picker metadata, job state, warnings which may contain filenames and connection status can survive worker sleep in session memory. Terminal jobs release media lists. Job records age out on later cleanup, normally after an hour for completed tasks, or on session reset. Google session deletion is attempted on completion, cancellation, failure or disconnect. If interrupted, server-side expiry may apply.
 
-Use Disconnect in the popup or settings to cancel work, remove account binding and consent, clear local access and request revocation where possible. A disconnected preference prevents silent reconnection. Remove any remaining grants at [Google Account connections](https://myaccount.google.com/connections). Uninstall to remove extension-owned local settings. Disconnecting cannot recall uploads. In ChatGPT remove unsent attachments, delete relevant conversations and separately remove any saved files in Library or Space. Check workspace retention rules and [OpenAI file retention](https://help.openai.com/en/articles/8983778).
+Use Disconnect in the popup or settings to cancel work, remove the account binding, clear local access and request revocation where possible. A disconnected preference prevents silent reconnection. Remove any remaining grants at [Google Account connections](https://myaccount.google.com/connections). Uninstall to remove extension-owned local settings. Disconnecting cannot recall uploads. In ChatGPT remove unsent attachments, delete relevant conversations and separately remove any saved files in Library or Space. Check workspace retention rules and [OpenAI file retention](https://help.openai.com/en/articles/8983778).
 
 ## Limited Use and contact
 

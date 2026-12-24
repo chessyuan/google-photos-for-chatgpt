@@ -13,7 +13,6 @@ const required = [
   'popup.html',
   'picker-finished.html',
   'options.html',
-  'review.html',
   'icons/16.png', 'icons/32.png', 'icons/48.png', 'icons/128.png', 'icons/512.png',
   '_locales/en/messages.json',
   '_locales/zh_CN/messages.json',

@@ -56,12 +56,12 @@ button:disabled { opacity:.5; cursor:default }
 .success { color:var(--green) }
 a { color:var(--accent); text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px }
 :focus-visible { outline:3px solid var(--accent); outline-offset:3px }
-.account-actions,.compact-actions,.policy-links,footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.account-actions,.compact-actions,.policy-links { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
 .account-actions { font-size:14px }
 .info { margin-top:24px }
-.info p, aside, .review p:not(.highlight) { color:var(--subtle) }
+.info p, aside { color:var(--subtle) }
 .info p, aside p+p { margin-top:6px }
-aside, .highlight { margin-top:20px; background:var(--muted); padding:16px; border-radius:12px; font-size:14px }
+aside { margin-top:20px; background:var(--muted); padding:16px; border-radius:12px; font-size:14px }
 .policy-links { margin-top:16px; font-size:14px; gap:6px 20px }
 .status { margin-top:14px }
 .popup-body { width:364px; background:var(--paper); font-size:14px }
@@ -77,11 +77,6 @@ aside, .highlight { margin-top:20px; background:var(--muted); padding:16px; bord
 input[type=number] { width:90px; padding:6px 8px; border-radius:9px }
 .panel .primary { width:100% }
 .panel .policy-links { justify-content:center }
-.review { width:min(100%,550px); font-size:14.5px }
-.review h2 { font-size:24px; letter-spacing:-.65px; margin-bottom:10px }
-.review section p { margin-top:12px }
-.highlight { background:var(--wash); font-size:inherit; padding:13px 16px }
-footer { justify-content:flex-end; margin-top:22px; padding-top:18px; border-top:1px solid var(--line) }
 @media(max-width:600px) {
   .page-body { display:block; padding:0; background:var(--paper) }
   .setup-card { border:none; border-radius:0; padding:22px; box-shadow:none }

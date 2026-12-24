@@ -45,7 +45,7 @@ export function getManifestClientId(): string {
   return oauth2?.client_id?.trim() ?? ''
 }
 
-function isChromeClientConfigured(): boolean {
+export function isChromeClientConfigured(): boolean {
   const clientId = getManifestClientId()
   return clientId.endsWith('.apps.googleusercontent.com') &&
     !clientId.startsWith(OAUTH_PLACEHOLDER_PREFIX)

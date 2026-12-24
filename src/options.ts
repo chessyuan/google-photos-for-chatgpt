@@ -62,9 +62,9 @@ function renderAuthState(state: GoogleAuthState): void {
   canSwitchAccount = browserAuthorizationSupported || state.canChooseProvider === true
   connectionDot.className = 'connection-dot ' + state.status
   connect.hidden = state.authorized
-  checkAuthReuse.hidden = !state.authorized && !state.canChooseProvider
+  checkAuthReuse.hidden = !state.authorized && !state.hasSavedConnection
   reconnect.hidden = !state.authorized && !state.hasSavedConnection
-  disconnect.hidden = reconnect.hidden && !state.noticeAccepted
+  disconnect.hidden = reconnect.hidden
   useChromeAccount.hidden = !state.canChooseProvider || (state.accountSelection === 'chrome-profile' && state.authorized)
   reconnect.textContent = message(
     state.canChooseProvider || state.accountSelection === 'google-chooser'

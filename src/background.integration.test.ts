@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DownloadPortMessage, PickerJob, PickedMediaItem, RuntimeRequest, RuntimeResponse, StandbyPickerSession } from './shared/types'
-import { AUTH_RENEWAL_ALARM, JOB_STORAGE_KEY, STANDBY_SESSION_STORAGE_KEY } from './shared/constants'
+import { AUTH_RENEWAL_ALARM, JOB_STORAGE_KEY, PICKER_SCOPE, STANDBY_SESSION_STORAGE_KEY, WEB_OAUTH_STORAGE_KEY } from './shared/constants'
 
 const api = vi.hoisted(() => ({
   getSession: vi.fn(), listAllMediaItems: vi.fn(), deleteSession: vi.fn(), createSession: vi.fn(),
@@ -16,7 +16,7 @@ vi.mock('./background/google-auth', () => ({
   getGoogleAuthorization: vi.fn(async () => { throw new Error('not connected') }),
   authorizePickerClick: auth.authorizePickerClick,
   checkSilentRenewal: auth.checkSilentRenewal,
-  getGoogleAuthState: vi.fn(), getManifestClientId: vi.fn(), isOAuthConfigured: vi.fn(() => true),
+  getGoogleAuthState: vi.fn(), getManifestClientId: vi.fn(), isGoogleAccountChooserConfigured: vi.fn(() => true), isChromeClientConfigured: vi.fn(() => true), isOAuthConfigured: vi.fn(() => true),
   prepareGoogleAuthorization: auth.prepareGoogleAuthorization,
 }))
 
@@ -97,13 +97,14 @@ describe('background lifecycle integration', () => {
     sendMessage = vi.fn().mockResolvedValue(undefined)
     const stored: Record<string, unknown> = {
       [JOB_STORAGE_KEY]: { [record.id]: structuredClone(record) },
+      [WEB_OAUTH_STORAGE_KEY]: { token: 'fixture', grantedScopes: [PICKER_SCOPE] },
       ...(standby ? { [STANDBY_SESSION_STORAGE_KEY]: standby } : {}),
     }
     vi.stubGlobal('chrome', {
       runtime: { onMessage: runtimeMessage, onConnect: connect, onInstalled: event(), onStartup: event(), sendMessage, getURL: (path: string) => 'chrome-extension://test/' + path },
       storage: { local: {
         setAccessLevel: vi.fn(), remove: vi.fn(),
-        get: vi.fn(async (key: string) => ({ [key]: key === 'yuanpickNotice' ? '2026-12-23.2' : undefined })),
+        get: vi.fn(async () => ({})),
       }, session: {
         setAccessLevel: vi.fn(),
         get: vi.fn(async (key: string) => ({ [key]: stored[key] })),
@@ -169,6 +170,24 @@ describe('background lifecycle integration', () => {
     await expect(request({ type: 'BEGIN_TRANSFER', jobId: 'job' })).resolves.toMatchObject({ ok: false })
     expect((await store.getJob('job'))?.status).toBe('cancelled')
     expect((await store.getJob('job'))?.targetRouteHash).toBeUndefined()
+    expect(chrome.windows.create).not.toHaveBeenCalled()
+  })
+
+  it('ignores obsolete window decisions and rejects selection requests from frames or unrelated pages', async () => {
+    await start(job('complete'))
+    const reply = vi.fn()
+    const oldSender = { url: chrome.runtime.getURL('review.html?key=old'), frameId: 0 }
+    for (const type of ['READ_REVIEW', 'DECIDE_REVIEW', 'REVIEW_TRANSFER']) {
+      expect(runtimeMessage.listeners[0]!({ type, decision: 'allow', key: 'old' }, oldSender, reply)).toBe(false)
+    }
+    expect(reply).not.toHaveBeenCalled()
+    for (const sender of [oldSender, { url: 'https://chatgpt.com/', frameId: 1 }, { url: 'https://example.test/', frameId: 0 }]) {
+      const response = await new Promise<RuntimeResponse>(resolve => {
+        runtimeMessage.listeners[0]!({ type: 'START_PICKER' }, sender, resolve)
+      })
+      expect(response.ok).toBe(false)
+    }
+    expect(auth.authorizePickerClick).not.toHaveBeenCalled()
     expect(chrome.windows.create).not.toHaveBeenCalled()
   })
 

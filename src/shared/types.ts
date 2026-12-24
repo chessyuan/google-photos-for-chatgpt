@@ -154,7 +154,6 @@ export interface GoogleAuthState {
   connected: boolean
   authorized: boolean
   hasSavedConnection?: boolean
-  noticeAccepted?: boolean
   accountSuffix?: string
   message: string
   accountEmail?: string
@@ -179,7 +178,6 @@ export type RuntimeRequest =
       maxItemCount?: number
       clickStartedAt?: number
     }
-  | { type: 'READ_REVIEW' | 'DECIDE_REVIEW'; key: string; decision?: 'allow' | 'cancel' }
   | { type: 'BEGIN_TRANSFER' | 'VERIFY_HANDOFF'; jobId: string }
   | { type: 'WARM_PICKER' }
   | { type: 'GET_JOB'; targetTabId?: number }
